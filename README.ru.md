@@ -54,6 +54,15 @@
 
 ## Установка
 
+### Просто
+
+1. Скачай **[VibecodingPet.exe](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet.exe)**.
+2. Положи в папку, где он будет лежать постоянно, и открой. Python не нужен.
+
+Windows может написать «Система Windows защитила ваш компьютер», потому что у файла нет платной подписи. Если доверяешь проекту, нажми **Подробнее → Выполнить в любом случае**. Файл собирает из этого кода [GitHub Actions](https://github.com/kernelfoxx/vibecoding-pet/actions), а его SHA-256 есть на [странице релиза](https://github.com/kernelfoxx/vibecoding-pet/releases/latest).
+
+### Из исходников
+
 Нужны Windows, [Python 3.9+](https://www.python.org/downloads/) (в установщике поставь галочку **Add python.exe to PATH**), [Git](https://git-scm.com/downloads) и Claude Code.
 
 ```powershell
@@ -79,7 +88,7 @@ pythonw pet.py
 ## Если что-то не так
 
 **Маскота нет**<br>
-Он прячется, пока что-то открыто на весь экран. Если дело не в этом, запусти `python pet.py` и посмотри ошибку или загляни в `pet.log`.
+Он прячется, пока что-то открыто на весь экран. Если дело не в этом, запусти `python pet.py` и посмотри ошибку или загляни в `pet.log`. Если у тебя `.exe`, лог и настройки лежат в `%LOCALAPPDATA%\VibecodingPet`.
 
 **Спит, хотя чат работает**<br>
 Он видит только чаты на этом компьютере. Логи облачных сессий и чатов на claude.ai лежат не у тебя.

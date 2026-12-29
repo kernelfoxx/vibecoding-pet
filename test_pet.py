@@ -1,6 +1,8 @@
 import unittest
+from unittest import mock
 from datetime import date
 
+import desktop
 import progress
 import sprites
 from desktop import ledges
@@ -33,6 +35,12 @@ class PetTest(unittest.TestCase):
         self.assertEqual(ledges([back, front], 500, 0), [(1, 300), (2, 200)])
         self.assertEqual(ledges(wins, 500, 250), [])                # no headroom
         self.assertEqual(ledges(wins, 1000, 0), [])
+
+    def test_launch_command(self):
+        exe, args, _ = desktop.launch_command()
+        self.assertTrue(exe.endswith("pythonw.exe") and args.endswith('pet.py"'))
+        with mock.patch.object(desktop, "FROZEN", True), mock.patch("sys.executable", r"C:\My Apps\VibecodingPet.exe"):
+            self.assertEqual(desktop.launch_command(), (r"C:\My Apps\VibecodingPet.exe", "", r"C:\My Apps"))
 
     def test_levels(self):
         self.assertEqual([progress.level(x) for x in (0, 4999, 5000, 19999, 20000, 180000)], [1, 1, 2, 2, 3, 7])

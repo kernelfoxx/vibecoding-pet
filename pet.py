@@ -21,7 +21,7 @@ import sprites
 from texts import NAMES, TEXTS
 from watcher import Watcher
 
-CONFIG = desktop.HERE / "config.json"
+CONFIG = desktop.DATA / "config.json"
 KEY = "#010203"                 # this color is transparent, clicks go through it
 SIZES = {"small": 2, "medium": 4, "large": 6}
 FRAME = 0.075                   # seconds per animation frame
@@ -604,6 +604,7 @@ def main():
 
 
 if __name__ == "__main__":
+    desktop.DATA.mkdir(parents=True, exist_ok=True)
     if sys.stdout is None:                  # pythonw has no console, log to a file
-        sys.stdout = sys.stderr = open(desktop.HERE / "pet.log", "w", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = open(desktop.DATA / "pet.log", "w", encoding="utf-8", buffering=1)
     main()

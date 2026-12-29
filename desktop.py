@@ -8,6 +8,9 @@ from ctypes import wintypes
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)          # running as the built .exe
+# the .exe unpacks into a temporary folder, so its settings live in the user's profile
+DATA = Path(os.environ["LOCALAPPDATA"]) / "VibecodingPet" if FROZEN else HERE
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dwmapi = ctypes.WinDLL("dwmapi")
@@ -112,14 +115,22 @@ def startup_link():
     return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/Vibecoding Pet.lnk"
 
 
+def launch_command():
+    """(program, arguments, working folder) that start the mascot without a console."""
+    if FROZEN:
+        exe = Path(sys.executable)
+        return str(exe), "", str(exe.parent)
+    return str(Path(sys.executable).with_name("pythonw.exe")), f'"{HERE / "pet.py"}"', str(HERE)
+
+
 def set_autostart(on):
     link = startup_link()
     if not on:
         link.unlink(missing_ok=True)
         return
-    env = {**os.environ, "PET_LINK": str(link), "PET_DIR": str(HERE),
-           "PET_EXE": str(Path(sys.executable).with_name("pythonw.exe"))}
+    exe, args, folder = launch_command()
+    env = {**os.environ, "PET_LINK": str(link), "PET_EXE": exe, "PET_ARGS": args, "PET_DIR": folder}
     script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:PET_LINK);"
-              "$s.TargetPath=$env:PET_EXE;$s.Arguments='\"'+$env:PET_DIR+'\\pet.py\"';"
+              "$s.TargetPath=$env:PET_EXE;$s.Arguments=[string]$env:PET_ARGS;"
               "$s.WorkingDirectory=$env:PET_DIR;$s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-Command", script], env=env, creationflags=0x08000000, check=False)

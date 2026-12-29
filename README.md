@@ -54,6 +54,15 @@ Eight hats and seven colors. Two hats are there from the start, the rest open wi
 
 ## Installation
 
+### The easy way
+
+1. Download **[VibecodingPet.exe](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet.exe)**.
+2. Put it into a folder where it can stay and open it. No Python needed.
+
+Windows may say “Windows protected your PC”, because the file is not signed with a paid certificate. If you trust the project, click **More info → Run anyway**. The file is built from this code by [GitHub Actions](https://github.com/kernelfoxx/vibecoding-pet/actions), and its SHA-256 is on the [release page](https://github.com/kernelfoxx/vibecoding-pet/releases/latest).
+
+### From source
+
 You need Windows, [Python 3.9+](https://www.python.org/downloads/) (tick **Add python.exe to PATH** in the installer), [Git](https://git-scm.com/downloads) and Claude Code.
 
 ```powershell
@@ -79,7 +88,7 @@ English, Russian and Ukrainian. It follows Windows at first, the right-click men
 ## If something is wrong
 
 **No mascot**<br>
-It hides while something is fullscreen. Otherwise run `python pet.py` and read the error, or look into `pet.log`.
+It hides while something is fullscreen. Otherwise run `python pet.py` and read the error, or look into `pet.log`. If you use the `.exe`, the log and settings are in `%LOCALAPPDATA%\VibecodingPet`.
 
 **It sleeps while a chat is working**<br>
 It only sees chats on this computer. Cloud sessions and claude.ai chats keep their logs elsewhere.
