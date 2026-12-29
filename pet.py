@@ -5,104 +5,55 @@ python pet.py --demo   cycle through every animation without looking at Claude C
 """
 
 import argparse
-import ctypes
 import json
-import os
+import math
 import random
-import subprocess
 import sys
 import threading
 import time
 import tkinter as tk
 import winsound
-from ctypes import wintypes
-from pathlib import Path
+from datetime import date, datetime
 
+import desktop
+import progress
 import sprites
 from texts import NAMES, TEXTS
 from watcher import Watcher
 
-HERE = Path(__file__).resolve().parent
-CONFIG = HERE / "config.json"
+CONFIG = desktop.HERE / "config.json"
 KEY = "#010203"                 # this color is transparent, clicks go through it
-SIZES = {"small": 3, "medium": 4, "large": 6}
-TICK = 33                       # ms, movement
-FRAME = 0.11                    # seconds per animation frame
+SIZES = {"small": 2, "medium": 4, "large": 6}
+FRAME = 0.075                   # seconds per animation frame
 CALL_FOR = 60                   # how long to keep jumping when Claude is done
-SCENE_FOR = {"run": "code", "search": "read", "agents": "think", "idle": "sleep"}
-DEMO = ["code", "read", "think", "ask", "done", "wait", "walk", "sleep", "love"]
-
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-
-
-class MONITORINFO(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
-                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
-
-
-user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
-user32.MonitorFromPoint.restype = wintypes.HMONITOR
-user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
-user32.GetForegroundWindow.restype = wintypes.HWND
-user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-
-
-def monitor_at(x, y):
-    """(work area, whole monitor) nearest to a point, each as left, top, right, bottom."""
-    info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
-    user32.GetMonitorInfoW(user32.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 2), ctypes.byref(info))
-    return tuple((r.left, r.top, r.right, r.bottom) for r in (info.rcWork, info.rcMonitor))
-
-
-def fullscreen_on(monitor):
-    """True when a game or a video covers the given monitor."""
-    hwnd = user32.GetForegroundWindow()
-    if not hwnd:
-        return False
-    name = ctypes.create_unicode_buffer(64)
-    user32.GetClassNameW(hwnd, name, 64)
-    if name.value in ("Progman", "WorkerW", "Windows.UI.Core.CoreWindow"):    # desktop, Start menu
-        return False
-    r = wintypes.RECT()
-    user32.GetWindowRect(hwnd, ctypes.byref(r))
-    return (r.left, r.top, r.right, r.bottom) == monitor
-
-
-def startup_link():
-    return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup/Vibecoding Pet.lnk"
-
-
-def set_autostart(on):
-    link = startup_link()
-    if not on:
-        link.unlink(missing_ok=True)
-        return
-    env = {**os.environ, "PET_LINK": str(link), "PET_DIR": str(HERE),
-           "PET_EXE": str(Path(sys.executable).with_name("pythonw.exe"))}
-    script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:PET_LINK);"
-              "$s.TargetPath=$env:PET_EXE;$s.Arguments='\"'+$env:PET_DIR+'\\pet.py\"';"
-              "$s.WorkingDirectory=$env:PET_DIR;$s.Save()")
-    subprocess.run(["powershell", "-NoProfile", "-Command", script], env=env, creationflags=0x08000000, check=False)
+GRAVITY = 3200                  # px/s^2
+MAX_THROW = 2600                # px/s
+HARD_LANDING = 1900             # px/s, faster than this makes it dizzy
+WALK = 22                       # grid cells per second
+PLAY = {"dance": 6, "coffee": 9, "ball": 7}
+DEFAULTS = {"lang": "en", "size": "medium", "color": "orange", "hat": "auto", "walk": True, "climb": True,
+            "talk": True, "sound": False, "x": None, "days": {}}
 
 
 def load_config():
-    primary = kernel32.GetUserDefaultUILanguage() & 0x3FF
-    config = {"lang": {0x19: "ru", 0x22: "ua"}.get(primary, "en"), "size": "medium",
-              "walk": True, "sound": False, "x": None}
+    config = {**DEFAULTS, "lang": desktop.ui_language(), "days": {}}
     try:
         saved = json.loads(CONFIG.read_text(encoding="utf-8"))
         config.update({k: v for k, v in saved.items() if k in config})
     except (OSError, ValueError, AttributeError):
         pass
-    if config["lang"] not in TEXTS:
-        config["lang"] = "en"
-    if config["size"] not in SIZES:
-        config["size"] = "medium"
+    for key, allowed in (("lang", TEXTS), ("size", SIZES), ("color", sprites.PALETTES), ("hat", {"auto", "none", *sprites.HATS})):
+        if config[key] not in allowed:
+            config[key] = DEFAULTS[key]
     if not isinstance(config["x"], (int, float)):
         config["x"] = None
+    if not isinstance(config["days"], dict) or not all(isinstance(v, int) for v in config["days"].values()):
+        config["days"] = {}
     return config
+
+
+def season_hat(day):
+    return "santa" if (day.month, day.day) >= (12, 15) or (day.month, day.day) <= (1, 10) else None
 
 
 def short(n):
@@ -121,14 +72,16 @@ class Bubble:
         self.win.attributes("-topmost", True, "-transparentcolor", KEY)
         self.canvas = tk.Canvas(self.win, bg=KEY, highlightthickness=0)
         self.canvas.pack()
-        self.shown = None
+        self.shown = self.at = None
 
     def show(self, lines, cx, bottom, area):
         if lines != self.shown:
             self._draw(lines)
         x = max(area[0] + 4, min(cx - self.w // 2, area[2] - self.w - 4))
-        y = max(area[1], bottom - self.h)
-        self.win.geometry(f"{self.w}x{self.h}+{int(x)}+{int(y)}")
+        at = f"{self.w}x{self.h}+{int(x)}+{int(max(area[1], bottom - self.h))}"
+        if at != self.at:
+            self.win.geometry(at)
+            self.at = at
         if self.shown is None:
             self.win.deiconify()
         self.shown = lines
@@ -144,9 +97,11 @@ class Bubble:
             box = c.bbox(item)
             width, y = max(width, box[2]), box[3] + 2
         w, h = width + pad + p, y + pad - 2
-        for x0, y0, x1, y1 in ((p, 0, w - p, h), (0, p, w, h - p), (w // 2 - 2 * p, h, w // 2 + 2 * p, h + p),
-                               (w // 2 - p, h + p, w // 2 + p, h + 2 * p)):
-            c.tag_lower(c.create_rectangle(x0, y0, x1, y1, fill="#f4ead8", width=0))
+        cream, ink = "#f4ead8", "#b3a68e"
+        for x0, y0, x1, y1, color in ((p, 0, w - p, h, cream), (0, p, w, h - p, cream), (p, h - 2, w - p, h, ink),
+                                      (w // 2 - 2 * p, h - 2, w // 2 + 2 * p, h + p, cream), (w // 2 - p, h + p, w // 2 + p, h + 2 * p, cream)):
+            c.create_rectangle(x0, y0, x1, y1, fill=color, width=0, tags="back")
+        c.tag_lower("back")
         self.w, self.h = w, h + 2 * p
         c.config(width=self.w, height=self.h)
 
@@ -173,25 +128,36 @@ class Pet:
         self.events = []
         self.lock = threading.Lock()
 
-        self.started = time.monotonic()
-        self.scene, self.scene_since = "wait", self.started
+        now = time.monotonic()
+        self.started = self.last_step = self.saved_at = now
+        self.scene, self.scene_since = "wait", now
         self.call = None            # (kind, chat title, until)
-        self.love_until = 0
+        self.act = None             # (scene, until): petting, dancing, landing...
+        self.say = None             # (lines, until)
+        self.next_say = now + 90
+        self.next_fun = now + 12
         self.hover = False
         self.grab = None            # mouse offset while pressed
         self.dragging = False
-        self.speed = 0.0            # falling
+        self.trail = []             # recent mouse positions, for throwing
+        self.vx = self.vy = 0.0
+        self.air = False
+        self.jumping = False
         self.target = None          # walking to this x
-        self.next_walk = self.started + 20
+        self.leap = None            # window to jump on after reaching the target
+        self.wins, self.wins_at = [], 0.0
+        self.perch = None           # (window id, its box) it stands on, None is the floor
         self.hidden = False
-        self.drawn = None
+        self.drawn = self.placed = None
+        self.asleep = False
+        self.level = progress.level(progress.total(self.config["days"])) if self.config["days"] else None
 
         self.resize()
-        area, _ = monitor_at(0, 0)
+        area, _ = desktop.monitor_at(0, 0)
         x = self.config["x"]
-        self.x = float(area[2] - self.w - 40 if x is None else x)
-        area, _ = monitor_at(self.x + self.w / 2, area[3] - 1)
-        self.x = min(max(self.x, area[0]), area[2] - self.w)
+        x = area[2] - self.w - 40 if x is None else x
+        area, _ = desktop.monitor_at(x + self.w / 2, area[3] - 1)
+        self.x = float(min(max(x, area[0]), area[2] - self.w))
         self.y = float(area[3] - self.h)
 
         c = self.canvas
@@ -200,11 +166,16 @@ class Pet:
         c.bind("<ButtonPress-1>", self.press)
         c.bind("<B1-Motion>", self.drag)
         c.bind("<ButtonRelease-1>", self.release)
+        c.bind("<Double-Button-1>", lambda e: self.play("dance"))
         c.bind("<Button-3>", self.menu)
 
         if not demo:
             threading.Thread(target=self.watch, daemon=True).start()
         self.tick()
+
+    @property
+    def text(self):
+        return TEXTS[self.config["lang"]]
 
     # --- data -----------------------------------------------------------------
 
@@ -214,18 +185,44 @@ class Pet:
             try:
                 watcher.poll()
                 with self.lock:
-                    self.state = watcher.snapshot()
+                    self.state = {**watcher.snapshot(), "day": watcher.day.isoformat()}
                     self.events += watcher.take_events()
             except Exception as e:      # one odd log line must not stop the mascot
                 print(f"watcher: {e!r}", flush=True)
             time.sleep(1)
 
     def save(self):
+        self.saved_at = time.monotonic()
         self.config["x"] = int(self.x)
         try:
             CONFIG.write_text(json.dumps(self.config), encoding="utf-8")
         except OSError as e:
             print(f"config: {e!r}", flush=True)
+
+    def grow(self, state, now):
+        """Count today's tokens towards the level."""
+        day, days = state.get("day"), self.config["days"]
+        if not day or state["tokens"] <= days.get(day, 0):
+            return
+        days[day] = state["tokens"]
+        level = progress.level(progress.total(days))
+        if self.level is not None and level > self.level:
+            t = self.text
+            lines = [t["levelup"].format(level)]
+            new = [t[h] for h, (n, _) in sprites.HATS.items() if self.level < n <= level]
+            if new:
+                lines.append(t["unlocked"].format(", ".join(new)))
+            self.say = (lines, now + 10)
+            self.act = ("dance", now + 6)
+        self.level = level
+        if now - self.saved_at > 60:
+            self.save()
+
+    def hat(self):
+        hat = self.config["hat"]
+        if hat == "auto":
+            return season_hat(date.today())
+        return hat if hat in sprites.HATS and sprites.HATS[hat][0] <= (self.level or 1) else None
 
     # --- mouse ----------------------------------------------------------------
 
@@ -235,6 +232,7 @@ class Pet:
     def press(self, event):
         self.grab = (event.x_root - self.x, event.y_root - self.y, event.x_root, event.y_root)
         self.dragging = False
+        self.trail = [(time.monotonic(), event.x_root, event.y_root)]
 
     def drag(self, event):
         if not self.grab:
@@ -243,74 +241,133 @@ class Pet:
         if abs(event.x_root - x0) + abs(event.y_root - y0) > 6:
             self.dragging = True
         if self.dragging:
-            self.x, self.y = event.x_root - dx, event.y_root - dy
-            self.target = None
+            self.x, self.y = float(event.x_root - dx), float(event.y_root - dy)
+            self.target = self.perch = self.act = None
+            now = time.monotonic()
+            self.trail = [p for p in self.trail if now - p[0] < 0.1] + [(now, event.x_root, event.y_root)]
 
     def release(self, event):
-        if self.grab and not self.dragging:
+        now = time.monotonic()
+        if self.dragging:
+            t0, x0, y0 = next((p for p in self.trail if now - p[0] < 0.12), (now, event.x_root, event.y_root))
+            dt = max(now - t0, 0.03)
+            self.throw((event.x_root - x0) / dt, (event.y_root - y0) / dt)
+        elif self.grab:
             if self.call:
                 self.call = None        # "I saw it"
-            else:
-                self.love_until = time.monotonic() + 2.2
-        self.grab, self.dragging, self.speed = None, False, 0.0
+            elif not (self.act and self.act[0] == "dance"):
+                self.act = ("love", now + 2.2)
+        self.grab, self.dragging = None, False
         self.save()
 
+    def throw(self, vx, vy):
+        self.vx = max(-MAX_THROW, min(MAX_THROW, vx))
+        self.vy = max(-MAX_THROW, min(MAX_THROW, vy))
+        self.air, self.jumping, self.perch, self.target = True, False, None, None
+
+    def play(self, what):
+        now = time.monotonic()
+        self.call = None
+        if what == "jump":
+            if not self.air:
+                self.throw(0, -1300)
+                self.jumping = True
+        else:
+            self.act = (what, now + PLAY[what])
+
     def menu(self, event):
-        t = TEXTS[self.config["lang"]]
+        t = self.text
         m = tk.Menu(self.root, tearoff=0)
-        self.vars = {k: tk.StringVar(value=self.config[k]) for k in ("size", "lang")}
-        for key, options in (("size", {s: t[s] for s in SIZES}), ("lang", NAMES)):
-            sub = tk.Menu(m, tearoff=0)
-            for value, label in options.items():
-                sub.add_radiobutton(label=label, value=value, variable=self.vars[key],
-                                    command=lambda k=key, v=value: self.set(k, v))
-            m.add_cascade(label=t["size" if key == "size" else "language"], menu=sub)
-        for key in ("walk", "sound"):
-            self.vars[key] = tk.BooleanVar(value=self.config[key])
-            m.add_checkbutton(label=t[key], variable=self.vars[key],
-                              command=lambda k=key: self.set(k, self.vars[k].get()))
-        self.vars["auto"] = tk.BooleanVar(value=startup_link().exists())
-        m.add_checkbutton(label=t["autostart"], variable=self.vars["auto"],
-                          command=lambda: set_autostart(self.vars["auto"].get()))
+        level = self.level or 1
+        left = progress.needed(level + 1) - progress.total(self.config["days"])
+        m.add_command(label=t["next"].format(level, short(left)), state="disabled")
         m.add_separator()
-        m.add_command(label=t["quit"], command=self.root.destroy)
+        sub = tk.Menu(m, tearoff=0)
+        for what in (*PLAY, "jump"):
+            sub.add_command(label=t[what], command=lambda w=what: self.play(w))
+        m.add_cascade(label=t["play"], menu=sub)
+
+        hats = {h: (t[h], n) for h, (n, _) in sprites.HATS.items()}
+        choices = {
+            "hat": {"auto": (t["auto"], 0), "none": (t["none"], 0), **hats},
+            "color": {c: (t[c], 0) for c in sprites.PALETTES},
+            "size": {s: (t[s], 0) for s in SIZES},
+            "lang": {k: (v, 0) for k, v in NAMES.items()},
+        }
+        self.vars = {}
+        for key, options in choices.items():
+            self.vars[key] = tk.StringVar(value=self.config[key])
+            sub = tk.Menu(m, tearoff=0)
+            for value, (label, need) in options.items():
+                locked = need > level
+                sub.add_radiobutton(label=t["locked"].format(label, need) if locked else label, value=value,
+                                    variable=self.vars[key], state="disabled" if locked else "normal",
+                                    command=lambda k=key, v=value: self.set(k, v))
+            m.add_cascade(label=t["language" if key == "lang" else key], menu=sub)
+        m.add_separator()
+        for key in ("walk", "climb", "talk", "sound"):
+            self.vars[key] = tk.BooleanVar(value=self.config[key])
+            m.add_checkbutton(label=t[key], variable=self.vars[key], command=lambda k=key: self.set(k, self.vars[k].get()))
+        self.vars["auto"] = tk.BooleanVar(value=desktop.startup_link().exists())
+        m.add_checkbutton(label=t["autostart"], variable=self.vars["auto"],
+                          command=lambda: desktop.set_autostart(self.vars["auto"].get()))
+        m.add_separator()
+        m.add_command(label=t["quit"], command=self.quit)
         m.tk_popup(event.x_root, event.y_root)
         m.grab_release()
+
+    def quit(self):
+        self.save()
+        self.root.destroy()
 
     def set(self, key, value):
         self.config[key] = value
         if key == "size":
-            middle, floor = self.x + self.w / 2, self.y + self.h
+            middle, feet = self.x + self.w / 2, self.y + self.h
             self.resize()
-            self.x, self.y = middle - self.w / 2, floor - self.h
+            self.x, self.y = middle - self.w / 2, feet - self.h
         self.save()
 
     def resize(self):
         self.scale = SIZES[self.config["size"]]
         self.w, self.h = sprites.W * self.scale, sprites.H * self.scale
         self.canvas.config(width=self.w, height=self.h)
-        self.drawn = None
+        self.drawn = self.placed = None
 
     # --- life -----------------------------------------------------------------
 
     def tick(self):
+        delay = 33
         try:
             self.step(time.monotonic())
-        finally:
-            self.root.after(TICK, self.tick)
+            if self.air or self.dragging or self.target is not None:
+                delay = 12
+        except tk.TclError:             # the window was closed
+            return
+        except Exception as e:
+            print(f"step: {e!r}", flush=True)
+            delay = 500
+        self.root.after(delay, self.tick)
 
     def step(self, now):
+        dt, self.last_step = min(now - self.last_step, 0.05), now
         with self.lock:
             state, events, self.events = self.state, self.events, []
         for kind, title in events:
             self.call = (kind, title, now + CALL_FOR)
+            self.act = None
             if self.config["sound"]:
                 winsound.MessageBeep(winsound.MB_OK)
         if self.call and (now > self.call[2] or (self.call[0] == "ask" and state["action"] != "ask")):
             self.call = None
+        if self.act and now > self.act[1]:
+            self.act = None
+        if self.say and now > self.say[1]:
+            self.say = None
+        self.grow(state, now)
 
-        area, monitor = monitor_at(self.x + self.w / 2, self.y + self.h / 2)
-        hide = fullscreen_on(monitor)
+        area, monitor = desktop.monitor_at(self.x + self.w / 2, self.y + self.h / 2)
+        hide = desktop.fullscreen_on(monitor)
         if hide != self.hidden:
             self.hidden = hide
             if hide:
@@ -322,74 +379,199 @@ class Pet:
         if hide:
             return
 
-        falling = self.fall(area)
-        scene = self.pick(state, now, falling)
-        if scene in ("wait", "walk", "walk_left") and not self.demo:
-            scene = self.stroll(area, now)
-        else:
-            self.target = None
-            self.next_walk = max(self.next_walk, now + 15)
+        self.look_around(area, now)
+        if not self.dragging:
+            self.move(area, now, dt)
+        scene = self.pick(state, now)
+        if scene == "wait" and not self.demo:
+            scene = self.idle(area, now, dt)
+        elif not self.air:
+            self.target = self.leap = None
+            self.next_fun = max(self.next_fun, now + 10)
         if scene != self.scene:
             self.scene, self.scene_since = scene, now
         self.render(scene, int((now - self.scene_since) / FRAME))
-        self.root.geometry(f"{self.w}x{self.h}+{int(self.x)}+{int(self.y)}")
-        self.talk(state, area)
+        at = f"{self.w}x{self.h}+{int(self.x)}+{int(self.y)}"
+        if at != self.placed:
+            self.root.geometry(at)
+            self.placed = at
+        self.talk(state, area, now)
 
-    def fall(self, area):
-        self.x = min(max(self.x, area[0] - self.w * 0.25), area[2] - self.w * 0.75)
-        floor = area[3] - self.h
+    # --- physics --------------------------------------------------------------
+
+    def look_around(self, area, now):
+        """Refresh the list of windows and ride along with the one we stand on."""
+        if not self.config["climb"]:
+            self.wins = []
+            if self.perch:
+                self.drop()
+            return
+        if now - self.wins_at < (0.03 if self.perch else 0.15):
+            return
+        self.wins_at, self.wins = now, desktop.windows()
+        if not self.perch or self.dragging:
+            return
+        hwnd, old = self.perch
+        new = dict(self.wins).get(hwnd)
+        if new and new[:2] != old[:2]:
+            self.x += new[0] - old[0]
+            self.y += new[1] - old[1]
+            if self.target is not None:
+                self.target += new[0] - old[0]
+        if new and any(i == hwnd for i, _ in desktop.ledges(self.wins, self.x + self.w / 2, area[1] + self.h * 0.5)):
+            self.perch = (hwnd, new)
+        else:                           # closed, minimised, covered, or we walked off the edge
+            self.drop()
+
+    def drop(self):
+        self.perch, self.air, self.jumping, self.target, self.leap = None, True, False, None, None
+        self.vx = self.vy = 0.0
+
+    def move(self, area, now, dt):
+        floor = area[3]
+        feet = self.y + self.h
+        if not self.air:
+            if self.perch:
+                return
+            if feet < floor - 1:        # the taskbar moved or the screen changed
+                self.drop()
+            else:
+                self.y = float(floor - self.h)
+                return
+        self.vy += GRAVITY * dt
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        side = self.w * 0.3             # transparent margin around the body
+        for wall, sign in ((area[0] - side, 1), (area[2] - self.w + side, -1)):
+            if (self.x - wall) * sign < 0:
+                beyond, _ = desktop.monitor_at(self.x + (0 if sign > 0 else self.w), self.y + self.h / 2)
+                if beyond == area:      # no other monitor on that side
+                    self.x, self.vx = wall, -self.vx * 0.6
+        if self.vy <= 0:
+            return
+        best = (floor, None)
+        for hwnd, top in desktop.ledges(self.wins, self.x + self.w / 2, area[1] + self.h * 0.5):
+            if feet <= top + 2 and top < best[0]:
+                best = (top, hwnd)
+        if self.y + self.h < best[0]:
+            return
+        speed, self.y = self.vy, float(best[0] - self.h)
+        if speed > 900 and not self.jumping:
+            self.vy, self.vx = -speed * 0.35, self.vx * 0.6
+            if speed > HARD_LANDING:
+                self.act = ("dizzy", now + 3)
+                if self.config["talk"]:
+                    self.say = ([random.choice(self.text["ouch"])], now + 2.5)
+            return
+        self.air, self.jumping, self.vx, self.vy = False, False, 0.0, 0.0
+        self.perch = (best[1], dict(self.wins)[best[1]]) if best[1] else None
+        if not self.act:
+            self.act = ("land", now + 0.35)
+
+    def jump_to(self, x, y):
+        """Leap in an arc so that the feet come down at (x, y)."""
+        rise = max(self.y + self.h - y, 0) + self.h * 0.35
+        up = math.sqrt(2 * GRAVITY * rise)
+        t = up / GRAVITY + math.sqrt(2 * (rise - (self.y + self.h - y)) / GRAVITY)
+        self.throw(0, 0)
+        self.vx, self.vy, self.jumping = (x - self.x - self.w / 2) / t, -up, True
+
+    # --- behaviour ------------------------------------------------------------
+
+    def pick(self, state, now):
         if self.dragging:
-            return False
-        if self.y < floor:
-            self.speed += 2.2
-            self.y += self.speed
-            if self.y < floor:
-                return True
-        if self.speed > 14:             # bounce once
-            self.y, self.speed = floor - 1, -self.speed * 0.3
-            return True
-        self.y, self.speed = float(floor), 0.0
-        return False
-
-    def pick(self, state, now, falling):
-        if self.dragging or falling:
             return "held"
+        if self.air:
+            return "jump" if self.jumping else "fly"
         if self.demo:
-            return DEMO[int((now - self.started) / 3) % len(DEMO)]
-        if now < self.love_until:
-            return "love"
+            names = list(sprites.SCENES)
+            return names[int((now - self.started) / 2.5) % len(names)]
+        if self.act:
+            return self.act[0]
         if self.call:
             return self.call[0]
-        return SCENE_FOR.get(state["action"], state["action"])
+        if state["action"] == "idle":
+            if not self.asleep:
+                self.asleep, self.act = True, ("yawn", now + 2.2)
+                return "yawn"
+            return "sleep"
+        self.asleep = False
+        return state["action"]
 
-    def stroll(self, area, now):
+    def idle(self, area, now, dt):
+        """Nothing to do: stroll, climb, play."""
         if self.target is None:
-            if self.config["walk"] and not self.hover and not self.grab and now > self.next_walk:
-                step = random.choice((-1, 1)) * random.randint(120, 420)
-                self.target = min(max(self.x + step, area[0]), area[2] - self.w)
-            return "wait"
-        delta = self.target - self.x
-        speed = self.scale * 0.45
-        if abs(delta) <= speed or self.hover:
-            self.target = None
-            self.next_walk = now + random.randint(20, 60)
-            return "wait"
-        self.x += speed if delta > 0 else -speed
-        return "walk" if delta > 0 else "walk_left"
+            if self.config["walk"] and not self.hover and not self.grab and now > self.next_fun:
+                self.next_fun = now + random.randint(12, 35)
+                self.amuse(area, now)
+            return "wait" if not self.act else self.act[0]
+        delta, speed = self.target - self.x, self.scale * WALK * dt
+        if abs(delta) > speed and not self.hover:
+            self.x += speed if delta > 0 else -speed
+            return "walk" if delta > 0 else "walk_left"
+        leap, self.target, self.leap = self.leap, None, None
+        box = dict(self.wins).get(leap)
+        if box and not self.hover:
+            x = min(max(self.x + self.w / 2, box[0] + self.w * 0.3), box[2] - self.w * 0.3)
+            self.jump_to(x, box[1])
+            return "jump"
+        return "wait"
+
+    def amuse(self, area, now):
+        roll = random.random()
+        if roll < 0.3:
+            what = random.choice(list(PLAY))
+            self.act = (what, now + PLAY[what])
+            return
+        if roll < 0.55 and self.config["climb"]:
+            if self.perch:              # hop down
+                self.jump_to(self.x + self.w / 2 + random.choice((-1, 1)) * self.w, area[3])
+                return
+            spots = [w for w in self.wins if self.can_climb(w, area)]
+            if spots:
+                hwnd, box = random.choice(spots)
+                middle = random.uniform(box[0] + self.w * 0.4, box[2] - self.w * 0.4)
+                self.target, self.leap = min(max(middle - self.w / 2, area[0]), area[2] - self.w), hwnd
+                return
+        left, right = (self.perch[1][0], self.perch[1][2]) if self.perch else (area[0], area[2])
+        margin = self.w * 0.3
+        step = random.choice((-1, 1)) * random.randint(120, 420)
+        self.target = min(max(self.x + step, left - margin), right - self.w + margin)
+
+    def can_climb(self, win, area):
+        hwnd, (left, top, right, _) = win
+        x = (left + right) / 2
+        return (right - left > self.w * 1.5 and area[0] <= x <= area[2] and self.h < area[3] - top
+                and any(i == hwnd for i, _ in desktop.ledges(self.wins, x, area[1] + self.h * 1.1)))
+
+    def gaze(self):
+        """Where the eyes point: towards the mouse."""
+        dx = self.root.winfo_pointerx() - (self.x + self.w / 2)
+        dy = self.root.winfo_pointery() - (self.y + self.h * 0.7)
+        far = max(math.hypot(dx, dy), 1)
+        near = min(far / (self.w * 0.6), 1)
+        return round(dx / far * 1.5 * near * 2) / 2, round(dy / far * near * 2) / 2
 
     def render(self, scene, frame):
-        cells = sprites.draw(scene, frame)
+        cells = sprites.draw(scene, frame, self.gaze(), self.config["color"], self.hat())
         if cells == self.drawn:
             return
         self.drawn = cells
         s, c = self.scale, self.canvas
         c.delete("all")
         for x, y, w, h, color in cells:
-            c.create_rectangle(x * s, y * s, (x + w) * s, (y + h) * s, fill=color, width=0)
+            c.create_rectangle(int(x * s), int(y * s), int((x + w) * s), int((y + h) * s), fill=color, width=0)
 
-    def talk(self, state, area):
-        t = TEXTS[self.config["lang"]]
+    def talk(self, state, area, now):
+        t = self.text
         lines = None
+        if self.config["talk"] and now > self.next_say and not self.demo:
+            self.next_say = now + random.randint(120, 300)
+            if state["action"] != "idle" and not self.call and not self.say:
+                kind = "phrases" if state["action"] == "wait" else "work"
+                if datetime.now().hour < 5 and random.random() < 0.5:
+                    kind = "night"
+                self.say = ([random.choice(t[kind])], now + 5)
         if self.dragging:
             pass
         elif self.call:
@@ -399,8 +581,13 @@ class Pet:
             lines = [f"{t[state['action']]} · {state['model']}", t["stats"].format(short(state["tokens"]), state["edits"])]
             if state["busy"] > 1:
                 lines.append(t["chats"].format(state["busy"]))
+            lines.append(t["level"].format(self.level or 1))
+        elif self.say:
+            lines = self.say[0]
         if lines:
-            self.bubble.show(lines, self.x + self.w / 2, self.y - 2, area)
+            tall = 9 if self.scene in ("think", "run", "ask", "love", "done", "dance") else 0
+            top = self.y + (9 - tall) * self.scale
+            self.bubble.show(lines, self.x + self.w / 2, top, area)
         else:
             self.bubble.hide()
 
@@ -409,15 +596,14 @@ def main():
     parser = argparse.ArgumentParser(description="Desktop mascot for Claude Code")
     parser.add_argument("--demo", action="store_true", help="cycle through every animation")
     args = parser.parse_args()
-    kernel32.CreateMutexW(None, False, "vibecoding-pet")
-    if ctypes.get_last_error() == 183:      # ERROR_ALREADY_EXISTS
+    if desktop.already_running():
         print("Already running")
         return
-    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    desktop.prepare()
     Pet(args.demo).root.mainloop()
 
 
 if __name__ == "__main__":
     if sys.stdout is None:                  # pythonw has no console, log to a file
-        sys.stdout = sys.stderr = open(HERE / "pet.log", "w", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = open(desktop.HERE / "pet.log", "w", encoding="utf-8", buffering=1)
     main()

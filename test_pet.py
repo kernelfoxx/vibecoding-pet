@@ -1,0 +1,46 @@
+import unittest
+from datetime import date
+
+import progress
+import sprites
+from desktop import ledges
+from pet import season_hat
+from texts import TEXTS
+
+
+class PetTest(unittest.TestCase):
+    def test_every_scene_draws_inside_the_grid(self):
+        for name in sprites.SCENES:
+            for frame in range(0, 300, 1):
+                cells = sprites.draw(name, frame, (1.5, -1), "blue", "wizard")
+                self.assertTrue(cells, name)
+                for x, y, w, h, color in cells:
+                    self.assertTrue(x >= 0 and y >= 0 and x + w <= sprites.W and y + h <= sprites.H and w > 0 and h > 0)
+                    self.assertTrue(x * 2 == int(x * 2) and h * 2 == int(h * 2), "half steps only")
+                    self.assertRegex(color, r"^#[0-9a-f]{6}$")
+
+    def test_every_language_has_every_text(self):
+        for lang, texts in TEXTS.items():
+            self.assertEqual(set(texts), set(TEXTS["en"]), lang)
+            for key in (*sprites.HATS, *sprites.PALETTES):
+                self.assertIn(key, texts)
+
+    def test_ledges(self):
+        back, front = (1, (100, 300, 900, 800)), (2, (400, 200, 700, 600))
+        wins = [front, back]
+        self.assertEqual(ledges(wins, 150, 0), [(1, 300)])
+        self.assertEqual(ledges(wins, 500, 0), [(2, 200)])          # the back one is covered here
+        self.assertEqual(ledges([back, front], 500, 0), [(1, 300), (2, 200)])
+        self.assertEqual(ledges(wins, 500, 250), [])                # no headroom
+        self.assertEqual(ledges(wins, 1000, 0), [])
+
+    def test_levels(self):
+        self.assertEqual([progress.level(x) for x in (0, 4999, 5000, 19999, 20000, 180000)], [1, 1, 2, 2, 3, 7])
+
+    def test_season(self):
+        self.assertEqual([season_hat(date(2026, *d)) for d in ((12, 14), (12, 15), (1, 10), (1, 11), (7, 1))],
+                         [None, "santa", "santa", None, None])
+
+
+if __name__ == "__main__":
+    unittest.main()

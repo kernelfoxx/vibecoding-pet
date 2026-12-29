@@ -15,7 +15,10 @@ A pixel mascot that lives on your desktop, works along with Claude Code and call
 - **Shows what Claude Code is doing.** Types, reads and thinks along with it, dozes off after 5 quiet minutes.
 - **Calls you.** When a chat finishes or asks a question, the mascot jumps or waves, and a bubble says which chat it was.
 - **Watches all local chats.** A working chat always comes before a finished one.
-- **Is alive.** Pick it up with the mouse and drop it, pet it, or just watch it stroll along the taskbar.
+- **Lives on your windows.** Jumps onto them by itself, rides along when you move them and falls when you close them.
+- **Has physics.** Pick it up and throw it: it bounces off the screen edges, squashes on landing and gets dizzy.
+- **Grows.** Tokens written by Claude raise its level and unlock hats.
+- **Has character.** Its eyes follow the mouse, it dances, drinks coffee, plays ball and chats a little.
 - **Stays out of the way.** Hides in fullscreen games and videos, clicks pass through the empty space around it.
 - **Private.** Works offline and sends nothing anywhere.
 - **No dependencies.** Only Python itself.
@@ -24,18 +27,30 @@ A pixel mascot that lives on your desktop, works along with Claude Code and call
 
 <table>
 <tr>
-<td align="center" width="25%"><img src="docs/code.gif" width="130" alt=""><br>Writes code, runs commands</td>
-<td align="center" width="25%"><img src="docs/read.gif" width="130" alt=""><br>Reads code, searches the web</td>
-<td align="center" width="25%"><img src="docs/think.gif" width="130" alt=""><br>Thinks</td>
-<td align="center" width="25%"><img src="docs/ask.gif" width="130" alt=""><br>Has a question for you</td>
+<td align="center" width="25%"><img src="docs/code.gif" width="130" alt=""><br>Writes code</td>
+<td align="center" width="25%"><img src="docs/run.gif" width="130" alt=""><br>Runs commands</td>
+<td align="center" width="25%"><img src="docs/read.gif" width="130" alt=""><br>Reads code</td>
+<td align="center" width="25%"><img src="docs/search.gif" width="130" alt=""><br>Searches the web</td>
 </tr>
 <tr>
+<td align="center" width="25%"><img src="docs/agents.gif" width="130" alt=""><br>Delegates to agents</td>
+<td align="center" width="25%"><img src="docs/think.gif" width="130" alt=""><br>Thinks</td>
+<td align="center" width="25%"><img src="docs/ask.gif" width="130" alt=""><br>Has a question for you</td>
 <td align="center" width="25%"><img src="docs/done.gif" width="130" alt=""><br>Done!</td>
-<td align="center" width="25%"><img src="docs/walk.gif" width="130" alt=""><br>Strolls while waiting for a prompt</td>
+</tr>
+<tr>
 <td align="center" width="25%"><img src="docs/sleep.gif" width="130" alt=""><br>Sleeps</td>
-<td align="center" width="25%"><img src="docs/love.gif" width="130" alt=""><br>You petted it</td>
+<td align="center" width="25%"><img src="docs/dizzy.gif" width="130" alt=""><br>You threw it too hard</td>
+<td align="center" width="25%"><img src="docs/dance.gif" width="130" alt=""><br>Dances</td>
+<td align="center" width="25%"><img src="docs/coffee.gif" width="130" alt=""><br>Coffee break</td>
 </tr>
 </table>
+
+## Hats and colors
+
+<img src="docs/looks.gif" width="768" alt="">
+
+Eight hats and seven colors. Two hats are there from the start, the rest open with levels. By default it dresses for the season: a Santa hat in winter holidays.
 
 ## Installation
 
@@ -51,10 +66,11 @@ The mascot appears in the bottom right corner. To see every animation right away
 
 ## Controls
 
-- **Hover:** what Claude is doing, tokens and edits for today.
+- **Hover:** what Claude is doing, tokens and edits for today, level.
 - **Click:** pet it. If it is calling you, the click means “got it”.
-- **Drag:** carry it to another place or monitor.
-- **Right click:** size, language, walks, sound, start with Windows, quit.
+- **Double click:** dance.
+- **Drag and release:** carry it, throw it, or put it on top of a window.
+- **Right click:** hats, colors, games, size, language, sound and start with Windows. Walks, climbing and chatting can be turned off there.
 
 ## Language
 
@@ -68,12 +84,12 @@ It hides while something is fullscreen. Otherwise run `python pet.py` and read t
 **It sleeps while a chat is working**<br>
 It only sees chats on this computer. Cloud sessions and claude.ai chats keep their logs elsewhere.
 
-**It no longer starts with Windows**<br>
+**Starts with Windows no more**<br>
 If you moved the folder, turn the menu item off and on again.
 
 ## How it works
 
-Claude Code keeps session logs in `~/.claude/projects`. Once a second the mascot reads the new lines. `watcher.py` works out what is happening, `sprites.py` draws, `pet.py` does everything else. Tests: `python -m unittest`.
+Claude Code keeps session logs in `~/.claude/projects`. Once a second the mascot reads the new lines. `watcher.py` works out what is happening, `sprites.py` draws, `desktop.py` talks to Windows, `progress.py` counts levels, `pet.py` ties it all together. Tests: `python -m unittest`.
 
 ---
 
