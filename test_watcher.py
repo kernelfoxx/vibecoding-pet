@@ -81,6 +81,21 @@ class WatcherTest(unittest.TestCase):
             self.assertEqual(self.action(), "wait")
         self.assertEqual(self.w.take_events(), [])
 
+    def test_digging_through_many_files(self):
+        def read(path):
+            self.add("assistant", [{"type": "tool_use", "name": "Read", "id": f"t{self.n}", "input": {"file_path": path}}])
+            self.w.poll()
+            return self.w.snapshot()["digging"]
+        self.add("user", "hi")
+        self.assertEqual([read(p) for p in "aabcde"], [False] * 5 + [True])     # the same file counts once
+        self.tool("Edit")
+        self.w.poll()
+        self.assertFalse(self.w.snapshot()["digging"])
+        self.assertTrue(read("a"))
+        self.end()
+        self.add("user", "next")
+        self.assertFalse(read("a"))
+
     def test_question(self):
         self.tool("AskUserQuestion")
         self.assertEqual(self.action(), "ask")

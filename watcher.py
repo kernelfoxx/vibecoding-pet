@@ -12,6 +12,7 @@ from pathlib import Path
 LOGS = Path.home() / ".claude" / "projects"
 IDLE_AFTER = 5 * 60       # nobody is doing anything for this long: sleep
 STALE_AFTER = 20 * 60     # a "busy" session silent for this long was probably closed
+MANY_FILES = 5            # this many different files read in one turn: time for a hard hat
 FRESH = 60                # do not announce things that happened longer ago than this
 
 EDIT_TOOLS = {"Edit", "Write", "NotebookEdit"}
@@ -40,6 +41,7 @@ class Session:
         self.last = 0.0
         self.title = ""
         self.model = ""
+        self.files = set()    # read since the last prompt
 
     def busy(self, now):
         return self.action not in ("wait", "ask") and now - self.last < STALE_AFTER
@@ -121,6 +123,7 @@ class Watcher:
                 session.action = "think"    # the question was answered
         elif blocks:
             session.action = "think"
+            session.files.clear()
 
     def _assistant(self, session, msg, ts):
         if str(msg.get("model", "")).startswith("claude-"):
@@ -136,6 +139,8 @@ class Watcher:
             name = block.get("name")
             if name in EDIT_TOOLS and ts >= self.midnight:
                 self.edits.add(block.get("id"))
+            if name == "Read" and isinstance(block.get("input"), dict):
+                session.files.add(block["input"].get("file_path"))
             before = session.action
             session.action = ACTIONS.get(name, "think" if before == "wait" else before)
             if session.action == "ask" and before != "ask":
@@ -168,6 +173,7 @@ class Watcher:
             action = "idle"
         return {
             "action": action,
+            "digging": action == "read" and len(busy[-1].files) >= MANY_FILES,
             "model": pretty_model(latest.model) if latest else "Claude",
             "tokens": sum(self.tokens.values()),
             "edits": len(self.edits),

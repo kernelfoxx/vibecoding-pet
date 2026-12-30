@@ -92,9 +92,16 @@ def _halo(cx, top, ey):
             (cx - 5, top - 3, 10, 1, "#ffe6a3")]
 
 
+def _hardhat(cx, top, ey):
+    return [(cx - 6, top - 4, 12, 4, YELLOW), (cx - 5, top - 5.5, 10, 1.5, YELLOW), (cx - 3.5, top - 6.5, 7, 1, YELLOW),
+            (cx - 1.5, top - 7.5, 3, 6.5, "#ffe6a3"), (cx + 1.5, top - 6.5, .5, 5.5, "#c9973a"),
+            (cx - 4.5, top - 4.5, 1, 2, "#ffe6a3"), (cx - 9, top - 1, 18, 1.5, YELLOW), (cx - 9, top + .5, 18, .5, "#c9973a")]
+
+
 # name -> (level that unlocks it, painter)
 HATS = {"santa": (1, _santa), "cap": (1, _cap), "headphones": (2, _headphones), "glasses": (3, _glasses),
         "party": (4, _party), "wizard": (6, _wizard), "crown": (9, _crown), "halo": (13, _halo)}
+PAINTERS = {**{name: paint for name, (_, paint) in HATS.items()}, "hardhat": _hardhat}    # the hard hat is not in the menu
 
 
 # --- the mascot itself ---
@@ -372,8 +379,8 @@ def draw(scene, frame, look=(0, 0), color="orange", hat=None):
     cells = []
     for cell in SCENES[scene](frame, look):
         if cell[0] == "hat":
-            if hat in HATS:
-                cells += HATS[hat][1](*cell[1:])
+            if hat in PAINTERS:
+                cells += PAINTERS[hat](*cell[1:])
         else:
             cells.append(cell)
     out = []

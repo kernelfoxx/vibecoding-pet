@@ -6,7 +6,7 @@ import desktop
 import progress
 import sprites
 from desktop import ledges
-from pet import season_hat
+from pet import Pet, season_hat
 from texts import TEXTS
 
 
@@ -14,7 +14,7 @@ class PetTest(unittest.TestCase):
     def test_every_scene_draws_inside_the_grid(self):
         for name in sprites.SCENES:
             for frame in range(0, 300, 1):
-                cells = sprites.draw(name, frame, (1.5, -1), "blue", "wizard")
+                cells = sprites.draw(name, frame, (1.5, -1), "blue", ("wizard", "hardhat")[frame % 2])
                 self.assertTrue(cells, name)
                 for x, y, w, h, color in cells:
                     self.assertTrue(x >= 0 and y >= 0 and x + w <= sprites.W and y + h <= sprites.H and w > 0 and h > 0)
@@ -26,6 +26,15 @@ class PetTest(unittest.TestCase):
             self.assertEqual(set(texts), set(TEXTS["en"]), lang)
             for key in (*sprites.HATS, *sprites.PALETTES):
                 self.assertIn(key, texts)
+
+    def test_hard_hat(self):
+        def hat(scene, chosen="crown", digging=True):
+            pet = mock.Mock(config={"hat": chosen}, state={"digging": digging}, demo=False, level=20)
+            return Pet.hat(pet, scene)
+        self.assertEqual(hat("read"), "hardhat")
+        self.assertEqual(hat("read", digging=False), "crown")
+        self.assertEqual(hat("code"), "crown")
+        self.assertIsNone(hat("read", chosen="none"))
 
     def test_ledges(self):
         back, front = (1, (100, 300, 900, 800)), (2, (400, 200, 700, 600))

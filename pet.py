@@ -218,8 +218,10 @@ class Pet:
         if now - self.saved_at > 60:
             self.save()
 
-    def hat(self):
+    def hat(self, scene):
         hat = self.config["hat"]
+        if scene == "read" and hat != "none" and (self.demo or self.state.get("digging")):
+            return "hardhat"
         if hat == "auto":
             return season_hat(date.today())
         return hat if hat in sprites.HATS and sprites.HATS[hat][0] <= (self.level or 1) else None
@@ -553,7 +555,7 @@ class Pet:
         return round(dx / far * 1.5 * near * 2) / 2, round(dy / far * near * 2) / 2
 
     def render(self, scene, frame):
-        cells = sprites.draw(scene, frame, self.gaze(), self.config["color"], self.hat())
+        cells = sprites.draw(scene, frame, self.gaze(), self.config["color"], self.hat(scene))
         if cells == self.drawn:
             return
         self.drawn = cells
