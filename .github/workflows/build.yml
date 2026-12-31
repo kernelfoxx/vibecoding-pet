@@ -62,6 +62,11 @@ jobs:
           python -m pip install --disable-pip-version-check pyinstaller==6.22.3 pillow
           pyinstaller --windowed --name VibecodingPet --icon icon.ico --osx-bundle-identifier io.github.kernelfoxx.vibecoding-pet pet.py
           plutil -insert LSUIElement -bool true dist/VibecodingPet.app/Contents/Info.plist
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            for key in CFBundleShortVersionString CFBundleVersion; do
+              plutil -replace $key -string "${GITHUB_REF_NAME#v}" dist/VibecodingPet.app/Contents/Info.plist
+            done
+          fi
           codesign --force --deep --sign - dist/VibecodingPet.app
           codesign --verify --deep --strict dist/VibecodingPet.app
           ditto -c -k --keepParent dist/VibecodingPet.app "$NAME.zip"
