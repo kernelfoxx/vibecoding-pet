@@ -20,7 +20,7 @@ A pixel mascot that lives on your desktop, works along with Claude Code and call
 - **Grows.** Tokens written by Claude raise its level and unlock hats.
 - **Wears a hard hat** when Claude reads 5 or more files in one go.
 - **Gets tired with Claude.** Half an hour of work without a break and it sweats, an hour and it stops for coffee.
-- **Launches a rocket** when Claude pushes with `git push`.
+- **Packs a box** when Claude commits and **launches a rocket** when it pushes.
 - **Turns around and stares at you** when Claude says it is done but the tests are failing.
 - **Has character.** Its eyes follow the mouse, it dances, drinks coffee, plays ball and chats a little.
 - **Stays out of the way.** Hides in fullscreen games and videos, clicks pass through the empty space around it.

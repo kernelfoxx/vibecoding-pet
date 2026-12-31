@@ -34,9 +34,13 @@ TESTS = re.compile(r"""(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*
       |(?:cargo|go|dotnet|deno|swift|flutter|mix|make|mvn|(?:\S*[\\/])?gradlew?)\s+test
       |playwright\s+test|node\s+--test
     )(?![\w=/\\.-])""", re.X)
-PUSH = re.compile(r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*git\s+(?:-[cC]\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s+)*push\b(?![^;&|\n]*\s(?:--dry-run|-n|--delete|-d|--help)\b)")
+GIT = r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*git\s+(?:-[cC]\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s+)*"
+COMMIT = re.compile(GIT + r"commit\b(?!-)(?![^;&|\n]*\s(?:--dry-run|--help)\b)")
+PUSH = re.compile(GIT + r"push\b(?![^;&|\n]*\s(?:--dry-run|-n|--delete|-d|--help)\b)")
 # Nothing went up, even if the exit code was lost: git push | tail
 NOT_PUSHED = re.compile(r"^(?:fatal|error): |\[(?:remote )?rejected\]|^Everything up-to-date", re.M)
+COMMITTED = re.compile(r"^\[[^\]\n]+ [0-9a-f]{7,40}\] ", re.M)
+NOT_COMMITTED = re.compile(r"^(?:fatal|error): |^nothing (?:added )?to commit|^no changes added to commit", re.M)
 # What test tools print, for when the exit code is lost: pytest | tail
 FAILED = re.compile(r"\b[1-9]\d* failed\b|^FAILED \(|^test result: FAILED|^--- FAIL|^FAIL\s|^# fail [1-9]", re.M)
 
@@ -59,7 +63,8 @@ class Session:
         self.model = ""
         self.files = set()    # read since the last prompt
         self.tests = set()    # test runs waiting for a result
-        self.pushes = set()   # the same for git push
+        self.commits = set()  # the same for git commit
+        self.pushes = set()   # and git push
         self.failed = False   # how the last test run since the prompt ended
 
     def busy(self, now):
@@ -72,7 +77,7 @@ class Watcher:
         self.clock = clock
         self.offsets = {}
         self.sessions = {}
-        self.events = []      # ("done" | "failed" | "ask" | "push", chat title), taken by take_events()
+        self.events = []      # ("done" | "failed" | "ask" | "commit" | "push", chat title), taken by take_events()
         self._new_day()
 
     def _new_day(self):
@@ -143,16 +148,14 @@ class Watcher:
                 if b.get("tool_use_id") in session.tests:
                     session.tests.discard(b["tool_use_id"])
                     self._tested(session, b)
-                if b.get("tool_use_id") in session.pushes:
-                    session.pushes.discard(b["tool_use_id"])
-                    if not b.get("is_error") and not NOT_PUSHED.search(self._output(b)):
-                        self._announce("push", session, ts)
+                self._shipped(session, b, ts)
             if session.action == "ask":
                 session.action = "think"    # the question was answered
         elif blocks:
             session.action = "think"
             session.files.clear()
             session.tests.clear()
+            session.commits.clear()
             session.pushes.clear()
             session.failed = False
 
@@ -162,6 +165,17 @@ class Watcher:
         if isinstance(out, list):
             out = "\n".join(str(b.get("text") or "") for b in out if isinstance(b, dict))
         return out
+
+    def _shipped(self, session, result, ts):
+        mid, out, bad = result.get("tool_use_id"), self._output(result), result.get("is_error")
+        commit, push = mid in session.commits, mid in session.pushes
+        session.commits.discard(mid)
+        session.pushes.discard(mid)
+        if push and not bad and not NOT_PUSHED.search(out):
+            self._announce("push", session, ts)
+        # the commit line counts even if the rest of the command failed or git status says there is nothing left
+        elif commit and (COMMITTED.search(out) or not (bad or NOT_COMMITTED.search(out))):
+            self._announce("commit", session, ts)
 
     def _tested(self, session, result):
         out = self._output(result)
@@ -193,6 +207,8 @@ class Watcher:
                 if not block["input"].get("run_in_background"):
                     if TESTS.search(command):
                         session.tests.add(block.get("id"))
+                    if COMMIT.search(command):
+                        session.commits.add(block.get("id"))
                     if PUSH.search(command):
                         session.pushes.add(block.get("id"))
             before = session.action

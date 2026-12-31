@@ -29,6 +29,7 @@ HEART = [".#.#.", "#####", "#####", ".###.", "..#.."]
 ZED = ["####", "..#.", ".#..", "####"]
 NOTE = [".##", ".#.", ".#.", "##.", "##."]
 QUESTION = [".##.", "#..#", "...#", "..#.", ".#..", "....", ".#.."]
+TICK = ["......#", ".....##", "#...##.", "##.##..", ".###...", "..#...."]
 CROSS = ["#.#", ".#.", "#.#"]
 
 
@@ -309,6 +310,31 @@ def failed(i, look):
     return out
 
 
+def _box(x, y):
+    return [(x, y, 9, 6, "#c99a66"), (x, y, 9, .5, "#e0b98a"), (x + 8.5, y + .5, .5, 5.5, "#a67a4a"), (x, y + 5.5, 9, .5, "#a67a4a"),
+            (x + 3.5, y, 2, 2.5, CREAM), (x + 1, y + 3.5, 2, 1, "#a67a4a")]
+
+
+def commit(i, look):
+    """git commit: one more box on the pile."""
+    i %= 44
+    t = min(max((i - 10) / 9, 0), 1)                        # the box is in the air
+    landed = i - 19
+    x, y = MID - 4.5 + t * 16.5, FLOOR - 9.5 - t * 2.5 - 56 * t * (1 - t)
+    out = crab(leg=5 - (i // 4 % 2 * .5 if landed > 2 else 0), eyes="happy" if landed > 2 else "down" if i < 10 else "open",
+               look=(0, 0) if i < 10 else (1.5, -.5 if t < 1 else .5), arms=i >= 10, left=4 if i >= 10 else 0,
+               right=6 if 10 <= i < 16 else 4, blush=landed > 2, mouth="smile" if i >= 10 else None)
+    out += _box(33.5, FLOOR - 6) + _box(x, y)
+    if i < 10:
+        out += [(cx, y + 2, 3, 3, "B") for cx in (x - 2, x + 8)] + [(cx, y + 2, 3, .5, "L") for cx in (x - 2, x + 8)]
+    if 0 <= landed < 5:                                     # dust
+        out += [(33 - landed, FLOOR - 7, 1.5, 1, GREY_HI), (42 + landed / 3, FLOOR - 7, 1.5, 1, GREY_HI)]
+    if landed > 2:
+        up = FLOOR - 21 - min(landed - 2, 4) * .5
+        out += glyph(34.5, up, TICK, "#63c07a")
+    return out
+
+
 def push(i, look):
     """git push: a rocket takes off."""
     i %= 60
@@ -435,7 +461,7 @@ def ball(i, look):
     return out + [(x + 1, y, 3, 5, RED), (x, y + 1, 5, 3, RED), (x + 1, y + 1, 1, 1, WHITE), (x, y + 2, 5, .5, CREAM)]
 
 
-SCENES = {f.__name__: f for f in (code, run, read, search, agents, think, wait, ask, done, failed, push, walk, walk_left, sleep, yawn,
+SCENES = {f.__name__: f for f in (code, run, read, search, agents, think, wait, ask, done, failed, commit, push, walk, walk_left, sleep, yawn,
                                   held, fly, jump, land, dizzy, love, dance, coffee, ball)}
 
 

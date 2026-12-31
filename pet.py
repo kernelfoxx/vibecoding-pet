@@ -33,7 +33,7 @@ STARE = 3.6                     # seconds of silent staring at failed tests befo
 SWEAT_AFTER = 30 * 60           # Claude has been working this long without a break
 COFFEE_AFTER = 60 * 60
 COFFEE_EVERY = 20 * 60
-LAUNCH = 4.4                    # seconds, the whole rocket scene
+SHOWS = {"commit": 3.2, "push": 4.4}     # seconds, scenes that play once and to the end
 MANY_EDITS = 100                # in a day: earns a hard hat
 WORK = {"code", "run", "read", "search", "agents", "think"}
 PLAY = {"dance": 6, "coffee": 9, "ball": 7}
@@ -339,11 +339,11 @@ class Pet:
         with self.lock:
             state, events, self.events = self.state, self.events, []
         for kind, title in events:
-            if kind == "push":
-                self.act = ("push", now + LAUNCH)
+            if kind in SHOWS:
+                self.act = (kind, now + SHOWS[kind])
                 continue
             self.call = (kind, title, now + CALL_FOR)
-            if not (self.act and self.act[0] == "push"):    # "done" often comes right after a push: let the rocket go first
+            if not (self.act and self.act[0] in SHOWS):     # "done" often comes right after a push: let the rocket go first
                 self.act = None
             if self.config["sound"]:
                 desktop.beep()
@@ -600,7 +600,7 @@ class Pet:
                 self.say = ([random.choice(t[kind])], now + 5)
         if self.dragging:
             pass
-        elif self.scene == "push":
+        elif self.scene in SHOWS:
             pass                        # nothing in the way of the rocket
         elif self.call and not (self.scene == "failed" and now - self.scene_since < STARE):
             kind, title, _ = self.call
