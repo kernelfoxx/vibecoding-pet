@@ -11,6 +11,8 @@ MID = X + 8
 EYE, CREAM, WHITE = "#1d1a26", "#f4ead8", "#ffffff"
 GREY, GREY_HI, GREY_LO, INK = "#a9adc1", "#d5d8e6", "#7f8398", "#b3a68e"
 TEAL, YELLOW, PINK, BLUE, RED, PURPLE = "#3fb8a3", "#f2c865", "#e5739b", "#5b7fc7", "#d64550", "#7a5cc0"
+NIGHT = "#4f5fa8"
+SWEAT = "#7cc8f0"
 CONFETTI = (YELLOW, TEAL, PINK, BLUE, CREAM, RED, PURPLE)
 
 # "B" body, "S" shade, "L" light, "P" blush: replaced with the chosen palette in draw()
@@ -98,10 +100,30 @@ def _hardhat(cx, top, ey):
             (cx - 4.5, top - 4.5, 1, 2, "#ffe6a3"), (cx - 9, top - 1, 18, 1.5, YELLOW), (cx - 9, top + .5, 18, .5, "#c9973a")]
 
 
+def _nightcap(cx, top, ey):
+    return [(cx - 5, top - 4, 10, 3, NIGHT), (cx - 3.5, top - 6, 10, 2, NIGHT), (cx - 1, top - 7, 7, 1, NIGHT),
+            (cx + 5.5, top - 5.5, 3, 2.5, NIGHT), (cx + 7, top - 3.5, 2.5, 4, NIGHT), (cx + 6.5, top + .5, 3.5, 3, YELLOW),
+            (cx + 6.5, top + 3, 3.5, .5, "#c9973a"), (cx - 3, top - 3.5, 1, 1, YELLOW), (cx + 1, top - 5.5, 1, 1, YELLOW),
+            (cx + 2.5, top - 3, 1, 1, YELLOW), (cx - 6.5, top - 1.5, 13, 2.5, CREAM), (cx - 6, top + .5, 12, .5, INK)]
+
+
+def _sweat(cx, top, i):
+    """Drops fly off both sides of the head."""
+    out = []
+    for n, side in enumerate((-1, 1, -1, 1)):
+        t = (i + n * 7) % 28
+        if t < 14:
+            x = cx + side * (10 + t / 3) - .5
+            y = top + 1 + n - t * (12 - t) / 9
+            out += [(x + .5, y - 1, .5, 1, SWEAT), (x, y, 1.5, 1.5, SWEAT), (x, y, .5, .5, WHITE)]
+    return out
+
+
 # name -> (level that unlocks it, painter)
 HATS = {"santa": (1, _santa), "cap": (1, _cap), "headphones": (2, _headphones), "glasses": (3, _glasses),
         "party": (4, _party), "wizard": (6, _wizard), "crown": (9, _crown), "halo": (13, _halo)}
-PAINTERS = {**{name: paint for name, (_, paint) in HATS.items()}, "hardhat": _hardhat}    # the hard hat is not in the menu
+AWARDS = {"nightcap": _nightcap, "hardhat": _hardhat}       # earned by doing something, not by level
+PAINTERS = {**{name: paint for name, (_, paint) in HATS.items()}, **AWARDS}
 
 
 # --- the mascot itself ---
@@ -287,6 +309,30 @@ def failed(i, look):
     return out
 
 
+def push(i, look):
+    """git push: a rocket takes off."""
+    i %= 60
+    up = max(i - 9, 0) ** 2 / 14
+    shake = i // 2 % 2 * .5 if i < 14 else 0
+    x, y = 34 + shake, FLOOR - 14 - up                      # its nose
+    out = []
+    for n in range(8):                                      # smoke spreads over the floor and thins out
+        t = i - 6 - n * 1.5
+        if 0 < t < 24:
+            size = min(1.5 + t / 5, 4) if t < 16 else 4 - (t - 16) / 2.5
+            out.append((37 + (n % 4 - 1.5) * (1 + t / 7) - size / 2, FLOOR - size - n % 3, size, size, (GREY_HI, CREAM, GREY)[n % 3]))
+    if i > 5:
+        f = 3 + i // 2 % 2 * 1.5
+        out += [(x + 1.5, y + 12, 3, f, YELLOW), (x + 2, y + 12, 2, f + 1.5, "#ef8a3c"), (x + 2.5, y + 12, 1, f - 1, WHITE)]
+    out += [(x + 2.5, y, 1, 1, RED), (x + 1.5, y + 1, 3, 1.5, RED), (x + 1, y + 2.5, 4, 9, CREAM), (x + 4, y + 2.5, 1, 9, INK),
+            (x + 1.5, y + 4.5, 3, 3, GREY_LO), (x + 2, y + 5, 2, 2, BLUE), (x + 2, y + 5, .5, .5, WHITE),
+            (x - .5, y + 9, 1.5, 3, RED), (x + 5, y + 9, 1.5, 3, RED), (x + 1.5, y + 11.5, 3, 1, GREY_LO)]
+    gone = i > 32
+    arm = (4, 5, 6, 5)[i // 2 % 4] if i > 14 else 0
+    return out + crab(leg=5 - (i // 3 % 2 * .5 if i > 14 else 0), eyes="happy" if gone else "wide" if i < 14 else "open", look=(1.5, 0 if i < 14 else -1),
+                      left=arm, right=arm, blush=gone, mouth="o" if i < 14 else "smile")
+
+
 def _walk(i, side):
     a = i // 3 % 2
     return crab(lift=0, leg=5.5 if i % 3 == 1 else 5, eyes=blink(i), look=(1.5 * side, 0), dx=0,
@@ -389,17 +435,19 @@ def ball(i, look):
     return out + [(x + 1, y, 3, 5, RED), (x, y + 1, 5, 3, RED), (x + 1, y + 1, 1, 1, WHITE), (x, y + 2, 5, .5, CREAM)]
 
 
-SCENES = {f.__name__: f for f in (code, run, read, search, agents, think, wait, ask, done, failed, walk, walk_left, sleep, yawn,
+SCENES = {f.__name__: f for f in (code, run, read, search, agents, think, wait, ask, done, failed, push, walk, walk_left, sleep, yawn,
                                   held, fly, jump, land, dizzy, love, dance, coffee, ball)}
 
 
-def draw(scene, frame, look=(0, 0), color="orange", hat=None):
+def draw(scene, frame, look=(0, 0), color="orange", hat=None, sweat=False):
     palette = dict(zip("BSLP", PALETTES[color]))
     cells = []
     for cell in SCENES[scene](frame, look):
         if cell[0] == "hat":
             if hat in PAINTERS:
                 cells += PAINTERS[hat](*cell[1:])
+            if sweat:
+                cells += _sweat(cell[1], cell[2], frame)
         else:
             cells.append(cell)
     out = []

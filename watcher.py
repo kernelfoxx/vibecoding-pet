@@ -34,6 +34,9 @@ TESTS = re.compile(r"""(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*
       |(?:cargo|go|dotnet|deno|swift|flutter|mix|make|mvn|(?:\S*[\\/])?gradlew?)\s+test
       |playwright\s+test|node\s+--test
     )(?![\w=/\\.-])""", re.X)
+PUSH = re.compile(r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*git\s+(?:-[cC]\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s+)*push\b(?![^;&|\n]*\s(?:--dry-run|-n|--delete|-d|--help)\b)")
+# Nothing went up, even if the exit code was lost: git push | tail
+NOT_PUSHED = re.compile(r"^(?:fatal|error): |\[(?:remote )?rejected\]|^Everything up-to-date", re.M)
 # What test tools print, for when the exit code is lost: pytest | tail
 FAILED = re.compile(r"\b[1-9]\d* failed\b|^FAILED \(|^test result: FAILED|^--- FAIL|^FAIL\s|^# fail [1-9]", re.M)
 
@@ -51,10 +54,12 @@ class Session:
         self.subagent = subagent
         self.action = "wait"
         self.last = 0.0
+        self.since = 0.0      # when it got to work after the last break
         self.title = ""
         self.model = ""
         self.files = set()    # read since the last prompt
         self.tests = set()    # test runs waiting for a result
+        self.pushes = set()   # the same for git push
         self.failed = False   # how the last test run since the prompt ended
 
     def busy(self, now):
@@ -67,7 +72,7 @@ class Watcher:
         self.clock = clock
         self.offsets = {}
         self.sessions = {}
-        self.events = []      # ("done" | "failed" | "ask", chat title), taken by take_events()
+        self.events = []      # ("done" | "failed" | "ask" | "push", chat title), taken by take_events()
         self._new_day()
 
     def _new_day(self):
@@ -118,14 +123,16 @@ class Watcher:
         except (KeyError, ValueError, AttributeError):
             return
         msg = event.get("message") or {}
+        if session.action in ("wait", "ask") or ts - session.last > STALE_AFTER:
+            session.since = ts    # a message sent while it works is not a break
         session.last = max(session.last, ts)
         if event["type"] == "user":
             if not event.get("isMeta"):
-                self._user(session, msg.get("content"))
+                self._user(session, msg.get("content"), ts)
         else:
             self._assistant(session, msg, ts)
 
-    def _user(self, session, content):
+    def _user(self, session, content, ts):
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content or []
         blocks = [b for b in blocks if isinstance(b, dict)]
         text = next((b.get("text") or "" for b in blocks if b.get("type") == "text"), "")
@@ -136,19 +143,28 @@ class Watcher:
                 if b.get("tool_use_id") in session.tests:
                     session.tests.discard(b["tool_use_id"])
                     self._tested(session, b)
+                if b.get("tool_use_id") in session.pushes:
+                    session.pushes.discard(b["tool_use_id"])
+                    if not b.get("is_error") and not NOT_PUSHED.search(self._output(b)):
+                        self._announce("push", session, ts)
             if session.action == "ask":
                 session.action = "think"    # the question was answered
         elif blocks:
             session.action = "think"
             session.files.clear()
             session.tests.clear()
+            session.pushes.clear()
             session.failed = False
 
     @staticmethod
-    def _tested(session, result):
+    def _output(result):
         out = result.get("content") or ""
         if isinstance(out, list):
             out = "\n".join(str(b.get("text") or "") for b in out if isinstance(b, dict))
+        return out
+
+    def _tested(self, session, result):
+        out = self._output(result)
         if FAILED.search(out):
             session.failed = True
         elif not result.get("is_error"):
@@ -173,8 +189,12 @@ class Watcher:
             if name == "Read" and isinstance(block.get("input"), dict):
                 session.files.add(block["input"].get("file_path"))
             if ACTIONS.get(name) == "run" and isinstance(block.get("input"), dict):
-                if TESTS.search(str(block["input"].get("command"))) and not block["input"].get("run_in_background"):
-                    session.tests.add(block.get("id"))
+                command = str(block["input"].get("command"))
+                if not block["input"].get("run_in_background"):
+                    if TESTS.search(command):
+                        session.tests.add(block.get("id"))
+                    if PUSH.search(command):
+                        session.pushes.add(block.get("id"))
             before = session.action
             session.action = ACTIONS.get(name, "think" if before == "wait" else before)
             if session.action == "ask" and before != "ask":
@@ -208,6 +228,7 @@ class Watcher:
         return {
             "action": action,
             "digging": action == "read" and len(busy[-1].files) >= MANY_FILES,
+            "working": max((now - s.since for s in busy), default=0),
             "model": pretty_model(latest.model) if latest else "Claude",
             "tokens": sum(self.tokens.values()),
             "edits": len(self.edits),

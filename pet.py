@@ -30,25 +30,33 @@ MAX_THROW = 2600                # px/s
 HARD_LANDING = 1900             # px/s, faster than this makes it dizzy
 WALK = 22                       # grid cells per second
 STARE = 3.6                     # seconds of silent staring at failed tests before it says why
+SWEAT_AFTER = 30 * 60           # Claude has been working this long without a break
+COFFEE_AFTER = 60 * 60
+COFFEE_EVERY = 20 * 60
+LAUNCH = 4.4                    # seconds, the whole rocket scene
+MANY_EDITS = 100                # in a day: earns a hard hat
+WORK = {"code", "run", "read", "search", "agents", "think"}
 PLAY = {"dance": 6, "coffee": 9, "ball": 7}
 DEFAULTS = {"lang": "en", "size": "medium", "color": "orange", "hat": "auto", "walk": True, "climb": True,
-            "talk": True, "sound": False, "x": None, "days": {}}
+            "talk": True, "sound": False, "x": None, "days": {}, "earned": []}
 
 
 def load_config():
-    config = {**DEFAULTS, "lang": desktop.ui_language(), "days": {}}
+    config = {**DEFAULTS, "lang": desktop.ui_language(), "days": {}, "earned": []}
     try:
         saved = json.loads(CONFIG.read_text(encoding="utf-8"))
         config.update({k: v for k, v in saved.items() if k in config})
     except (OSError, ValueError, AttributeError):
         pass
-    for key, allowed in (("lang", TEXTS), ("size", SIZES), ("color", sprites.PALETTES), ("hat", {"auto", "none", *sprites.HATS})):
+    for key, allowed in (("lang", TEXTS), ("size", SIZES), ("color", sprites.PALETTES), ("hat", {"auto", "none", *sprites.PAINTERS})):
         if config[key] not in allowed:
             config[key] = DEFAULTS[key]
     if not isinstance(config["x"], (int, float)):
         config["x"] = None
     if not isinstance(config["days"], dict) or not all(isinstance(v, int) for v in config["days"].values()):
         config["days"] = {}
+    if not isinstance(config["earned"], list):
+        config["earned"] = []
     return config
 
 
@@ -87,6 +95,7 @@ class Pet:
         self.say = None             # (lines, until)
         self.next_say = now + 90
         self.next_fun = now + 12
+        self.next_coffee = 0.0
         self.hover = False
         self.grab = None            # mouse offset while pressed
         self.dragging = False
@@ -170,6 +179,19 @@ class Pet:
         if now - self.saved_at > 60:
             self.save()
 
+    def earn(self, state, now):
+        """Hats for what you did, not for the level."""
+        if self.act or self.call:
+            return
+        done = {"nightcap": state["action"] in WORK and datetime.now().hour < 5, "hardhat": state["edits"] >= MANY_EDITS}
+        for hat, ok in done.items():
+            if ok and hat not in self.config["earned"]:
+                self.config["earned"].append(hat)
+                self.say = ([self.text[hat + "_why"], self.text["unlocked"].format(self.text[hat])], now + 10)
+                self.act = ("dance", now + 6)
+                self.save()
+                return                  # the other one can wait for its own dance
+
     def hat(self, scene):
         hat = self.config["hat"]
         if scene == "read" and hat != "none" and (self.demo or self.state.get("digging")):
@@ -178,7 +200,12 @@ class Pet:
             return season_hat(date.today())
         if scene == "failed" and hat == "glasses":
             return None                 # takes them off to stare at you
+        if hat in sprites.AWARDS:
+            return hat if hat in self.config["earned"] else None
         return hat if hat in sprites.HATS and sprites.HATS[hat][0] <= (self.level or 1) else None
+
+    def sweats(self, scene):
+        return scene in WORK and (self.demo or self.state.get("working", 0) >= SWEAT_AFTER)
 
     # --- mouse ----------------------------------------------------------------
 
@@ -243,20 +270,22 @@ class Pet:
             sub.add_command(label=t[what], command=lambda w=what: self.play(w))
         m.add_cascade(label=t["play"], menu=sub)
 
-        hats = {h: (t[h], n) for h, (n, _) in sprites.HATS.items()}
+        hats = {h: (t["locked"].format(t[h], n) if n > level else t[h], n > level) for h, (n, _) in sprites.HATS.items()}
+        for h in sprites.AWARDS:
+            locked = h not in self.config["earned"]
+            hats[h] = (f"{t[h]} ({t[h + '_how']})" if locked else t[h], locked)
         choices = {
-            "hat": {"auto": (t["auto"], 0), "none": (t["none"], 0), **hats},
-            "color": {c: (t[c], 0) for c in sprites.PALETTES},
-            "size": {s: (t[s], 0) for s in SIZES},
-            "lang": {k: (v, 0) for k, v in NAMES.items()},
+            "hat": {"auto": (t["auto"], False), "none": (t["none"], False), **hats},
+            "color": {c: (t[c], False) for c in sprites.PALETTES},
+            "size": {s: (t[s], False) for s in SIZES},
+            "lang": {k: (v, False) for k, v in NAMES.items()},
         }
         self.vars = {}
         for key, options in choices.items():
             self.vars[key] = tk.StringVar(value=self.config[key])
             sub = tk.Menu(m, tearoff=0)
-            for value, (label, need) in options.items():
-                locked = need > level
-                sub.add_radiobutton(label=t["locked"].format(label, need) if locked else label, value=value,
+            for value, (label, locked) in options.items():
+                sub.add_radiobutton(label=label, value=value,
                                     variable=self.vars[key], state="disabled" if locked else "normal",
                                     command=lambda k=key, v=value: self.set(k, v))
             m.add_cascade(label=t["language" if key == "lang" else key], menu=sub)
@@ -310,8 +339,12 @@ class Pet:
         with self.lock:
             state, events, self.events = self.state, self.events, []
         for kind, title in events:
+            if kind == "push":
+                self.act = ("push", now + LAUNCH)
+                continue
             self.call = (kind, title, now + CALL_FOR)
-            self.act = None
+            if not (self.act and self.act[0] == "push"):    # "done" often comes right after a push: let the rocket go first
+                self.act = None
             if self.config["sound"]:
                 desktop.beep()
         if self.call and (now > self.call[2] or (self.call[0] == "ask" and state["action"] != "ask")):
@@ -342,6 +375,8 @@ class Pet:
         self.look_around(area, now)
         if not self.dragging:
             self.move(area, now, dt)
+        self.earn(state, now)
+        self.take_break(state, now)
         scene = self.pick(state, now)
         if scene == "wait" and not self.demo:
             scene = self.idle(area, now, dt)
@@ -469,6 +504,16 @@ class Pet:
         self.asleep = False
         return state["action"]
 
+    def take_break(self, state, now):
+        """Claude has been at it for an hour: have a coffee, and another one every now and then."""
+        if state.get("working", 0) < COFFEE_AFTER:
+            self.next_coffee = 0.0
+        elif now > self.next_coffee and not (self.act or self.call or self.air or self.dragging):
+            self.next_coffee = now + COFFEE_EVERY
+            self.act = ("coffee", now + PLAY["coffee"])
+            if self.config["talk"]:
+                self.say = ([random.choice(self.text["break"])], now + PLAY["coffee"])
+
     def idle(self, area, now, dt):
         """Nothing to do: stroll, climb, play."""
         if self.target is None:
@@ -524,7 +569,7 @@ class Pet:
         return round(dx / far * 1.5 * near * 2) / 2, round(dy / far * near * 2) / 2
 
     def render(self, scene, frame):
-        cells = sprites.draw(scene, frame, self.gaze(), self.config["color"], self.hat(scene))
+        cells = sprites.draw(scene, frame, self.gaze(), self.config["color"], self.hat(scene), self.sweats(scene))
         if cells == self.drawn:
             return
         self.drawn = cells
@@ -555,6 +600,8 @@ class Pet:
                 self.say = ([random.choice(t[kind])], now + 5)
         if self.dragging:
             pass
+        elif self.scene == "push":
+            pass                        # nothing in the way of the rocket
         elif self.call and not (self.scene == "failed" and now - self.scene_since < STARE):
             kind, title, _ = self.call
             lines = [t[{"ask": "asks"}.get(kind, kind)]] + ([title] if title else [])
@@ -563,7 +610,7 @@ class Pet:
         elif self.say:
             lines = self.say[0]
         if lines:
-            tall = 9 if self.scene in ("think", "run", "ask", "love", "done", "dance") else 0
+            tall = 9 if self.scene in ("think", "run", "ask", "love", "done", "dance", "push") else 0
             top = self.y + (9 - tall) * self.scale
             self.bubble.show(lines, self.x + self.w / 2, top, area)
         else:

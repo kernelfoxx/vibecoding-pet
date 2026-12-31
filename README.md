@@ -19,6 +19,8 @@ A pixel mascot that lives on your desktop, works along with Claude Code and call
 - **Has physics.** Pick it up and throw it: it bounces off the screen edges, squashes on landing and gets dizzy.
 - **Grows.** Tokens written by Claude raise its level and unlock hats.
 - **Wears a hard hat** when Claude reads 5 or more files in one go.
+- **Gets tired with Claude.** Half an hour of work without a break and it sweats, an hour and it stops for coffee.
+- **Launches a rocket** when Claude pushes with `git push`.
 - **Turns around and stares at you** when Claude says it is done but the tests are failing.
 - **Has character.** Its eyes follow the mouse, it dances, drinks coffee, plays ball and chats a little.
 - **Stays out of the way.** Hides in fullscreen games and videos, clicks pass through the empty space around it.
@@ -52,7 +54,7 @@ A pixel mascot that lives on your desktop, works along with Claude Code and call
 
 <img src="docs/looks.gif" width="768" alt="">
 
-Eight hats and seven colors. Two hats are there from the start, the rest open with levels. By default it dresses for the season: a Santa hat in winter holidays.
+Ten hats and seven colors. Two hats are there from the start, the rest open with levels. Two have to be earned: a nightcap for working after midnight and a hard hat for 100 edits in a day. By default it dresses for the season: a Santa hat in winter holidays.
 
 ## Installation
 
