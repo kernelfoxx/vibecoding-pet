@@ -330,6 +330,7 @@ class Pet:
                 self.root.withdraw()
                 self.bubble.hide()
             else:
+                self.settle(area)
                 self.root.deiconify()
                 self.root.attributes("-topmost", True)
         if hide:
@@ -381,6 +382,17 @@ class Pet:
             self.perch = (hwnd, new)
         else:                           # closed, minimised, covered, or we walked off the edge
             self.drop()
+
+    def settle(self, area):
+        """Stand on the floor. A throw cut short by a fullscreen window must not resume minutes later."""
+        self.drop()
+        self.air = self.dragging = False
+        self.grab = self.act = None
+        self.x = float(min(max(self.x, area[0]), area[2] - self.w))
+        self.y = float(area[3] - self.h)
+        # before the window shows up, or it flashes at the old place; step() repeats it, Tk 9 can be off at first
+        self.root.geometry(f"{self.w}x{self.h}+{int(self.x)}+{int(self.y)}")
+        self.placed = None
 
     def drop(self):
         self.perch, self.air, self.jumping, self.target, self.leap = None, True, False, None, None
