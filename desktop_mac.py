@@ -13,7 +13,9 @@ from ctypes import POINTER, byref, c_bool, c_char_p, c_double, c_int, c_long, c_
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DATA = HERE
+FROZEN = getattr(sys, "frozen", False)          # running as the built .app
+# the .app must not change its own contents, so its settings live in the user's profile
+DATA = Path.home() / "Library/Application Support/VibecodingPet" if FROZEN else HERE
 CLEAR = "systemTransparent"
 FONT, BIG, SMALL = "Helvetica Neue", 14, 12
 MENU_CLICKS = ("<Button-2>", "<Button-3>", "<Control-Button-1>")
@@ -183,8 +185,9 @@ def set_autostart(on):
     if not on:
         AGENT.unlink(missing_ok=True)
         return
+    command = [sys.executable] if FROZEN else [sys.executable, str(HERE / "pet.py")]
     AGENT.parent.mkdir(parents=True, exist_ok=True)
     log = str(DATA / "pet.log")
     AGENT.write_bytes(plistlib.dumps({
-        "Label": AGENT.stem, "ProgramArguments": [sys.executable, str(HERE / "pet.py")],
-        "WorkingDirectory": str(HERE), "RunAtLoad": True, "StandardOutPath": log, "StandardErrorPath": log}))
+        "Label": AGENT.stem, "ProgramArguments": command, "WorkingDirectory": str(DATA),
+        "RunAtLoad": True, "StandardOutPath": log, "StandardErrorPath": log}))

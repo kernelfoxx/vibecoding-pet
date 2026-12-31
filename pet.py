@@ -608,6 +608,6 @@ def main():
 
 if __name__ == "__main__":
     desktop.DATA.mkdir(parents=True, exist_ok=True)
-    if sys.stdout is None:                  # pythonw has no console, log to a file
+    if sys.stdout is None or desktop.FROZEN:    # no console, log to a file
         sys.stdout = sys.stderr = open(desktop.DATA / "pet.log", "w", encoding="utf-8", buffering=1)
     main()
