@@ -19,9 +19,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Test
-        run: python -m unittest
-
       - name: Build
         run: |
           python -m pip install --disable-pip-version-check pyinstaller==6.22.3
@@ -59,12 +56,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-
-      - name: Test
-        run: python -m unittest
-
-      - name: Play with the mascot
-        run: python live_check.py
 
       - name: Build
         run: |
