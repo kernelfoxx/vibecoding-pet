@@ -29,6 +29,7 @@ GRAVITY = 3200                  # px/s^2
 MAX_THROW = 2600                # px/s
 HARD_LANDING = 1900             # px/s, faster than this makes it dizzy
 WALK = 22                       # grid cells per second
+STARE = 3.6                     # seconds of silent staring at failed tests before it says why
 PLAY = {"dance": 6, "coffee": 9, "ball": 7}
 DEFAULTS = {"lang": "en", "size": "medium", "color": "orange", "hat": "auto", "walk": True, "climb": True,
             "talk": True, "sound": False, "x": None, "days": {}}
@@ -175,6 +176,8 @@ class Pet:
             return "hardhat"
         if hat == "auto":
             return season_hat(date.today())
+        if scene == "failed" and hat == "glasses":
+            return None                 # takes them off to stare at you
         return hat if hat in sprites.HATS and sprites.HATS[hat][0] <= (self.level or 1) else None
 
     # --- mouse ----------------------------------------------------------------
@@ -540,9 +543,9 @@ class Pet:
                 self.say = ([random.choice(t[kind])], now + 5)
         if self.dragging:
             pass
-        elif self.call:
+        elif self.call and not (self.scene == "failed" and now - self.scene_since < STARE):
             kind, title, _ = self.call
-            lines = [t["done" if kind == "done" else "asks"]] + ([title] if title else [])
+            lines = [t[{"ask": "asks"}.get(kind, kind)]] + ([title] if title else [])
         elif self.hover and not self.demo:
             lines = self.card(state)
         elif self.say:

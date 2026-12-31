@@ -19,6 +19,7 @@ A pixel mascot that lives on your desktop, works along with Claude Code and call
 - **Has physics.** Pick it up and throw it: it bounces off the screen edges, squashes on landing and gets dizzy.
 - **Grows.** Tokens written by Claude raise its level and unlock hats.
 - **Wears a hard hat** when Claude reads 5 or more files in one go.
+- **Turns around and stares at you** when Claude says it is done but the tests are failing.
 - **Has character.** Its eyes follow the mouse, it dances, drinks coffee, plays ball and chats a little.
 - **Stays out of the way.** Hides in fullscreen games and videos, clicks pass through the empty space around it.
 - **Private.** Works offline and sends nothing anywhere.

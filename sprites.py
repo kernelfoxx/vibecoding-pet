@@ -135,7 +135,7 @@ def crab(lift=0, leg=5, squash=0, eyes="open", look=(0, 0), left=0, right=0, arm
             out += [(ex, ey + 1.5, 2, .5, EYE), (ex - .5, ey + 2, 1, 1, EYE), (ex + 1.5, ey + 2, 1, 1, EYE)]
         elif eyes == "dizzy":
             out += glyph(ex - .5, ey + .5, CROSS, EYE)
-        else:
+        elif eyes:
             out += [(ex - .5, ey + 2.5, 3, .5, EYE), (ex, ey + 3, 2, .5, EYE)]
     if blush:
         out += [(x + 1.5, ey + 4.5, 2.5, 1, "P"), (x + w - 4.5, ey + 4.5, 2.5, 1, "P")]
@@ -268,6 +268,25 @@ def done(i, look):
                                left=6 if lift else 1, right=6 if lift else 1)
 
 
+def failed(i, look):
+    """"Done", but the tests are failing: it has its back to you, slowly turns around and stares."""
+    turn = min(max((i - 10) / 36, 0), 1)
+    turn = turn * turn * (3 - 2 * turn)                     # slow start, slow stop
+    out = crab(leg=5, eyes=None, legs=(i // 6 % 2, 0, 0, 1 - i // 6 % 2) if 0 < turn < 1 else (0,) * 4)
+    top = FLOOR - 18
+    closed = i > 60 and i % 70 < 5                          # one slow blink now and then
+    face = [(3, 5.5, 3, .5, EYE), (11, 5.5, 3, .5, EYE)] if closed else []
+    for ex in () if closed else (3, 11):                    # heavy eyelids
+        face += [(ex - .5, 4, 3, 1, "S"), (ex - .5, 5, 3, .5, EYE), (ex, 5.5, 2, 2, EYE), (ex + .5, 5.5, 1, .5, WHITE)]
+    face.append((6, 9, 4, .5, EYE))
+    for x, y, w, h, color in face:                          # the face comes from behind the right edge
+        a = x + 14 * (1 - turn)
+        b = min(a + w, 15.5)
+        if b > a:
+            out.append((X + a, top + y, b - a, h, color))
+    return out
+
+
 def _walk(i, side):
     a = i // 3 % 2
     return crab(lift=0, leg=5.5 if i % 3 == 1 else 5, eyes=blink(i), look=(1.5 * side, 0), dx=0,
@@ -370,7 +389,7 @@ def ball(i, look):
     return out + [(x + 1, y, 3, 5, RED), (x, y + 1, 5, 3, RED), (x + 1, y + 1, 1, 1, WHITE), (x, y + 2, 5, .5, CREAM)]
 
 
-SCENES = {f.__name__: f for f in (code, run, read, search, agents, think, wait, ask, done, walk, walk_left, sleep, yawn,
+SCENES = {f.__name__: f for f in (code, run, read, search, agents, think, wait, ask, done, failed, walk, walk_left, sleep, yawn,
                                   held, fly, jump, land, dizzy, love, dance, coffee, ball)}
 
 

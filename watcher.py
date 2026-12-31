@@ -25,6 +25,18 @@ ACTIONS = {
     **dict.fromkeys(["AskUserQuestion", "ExitPlanMode"], "ask"),
 }
 
+# A test run at the start of a command or after && ; | ( and so on, not just a mention of one
+TESTS = re.compile(r"""(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*
+    (?:(?:npx|bunx|uv\s+run|poetry\s+run|pipenv\s+run|pnpm\s+exec|bundle\s+exec)\s+)?
+    (?:(?:(?:\S*[\\/])?(?:python|py)[\d.]*(?:\.exe)?["']?|"?\$\w+"?)\s+(?:-[XW]\s+\S+\s+|-(?!m)\S+\s+)*(?:-m\s+(?:pytest|unittest)|\S*\btest\w*\.py|\S*_test\.py|\S*manage\.py\s+test)
+      |(?:\S*[\\/])?(?:pytest|jest|vitest|rspec|phpunit|tox|ctest)(?:\.exe)?
+      |(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|t)
+      |(?:cargo|go|dotnet|deno|swift|flutter|mix|make|mvn|(?:\S*[\\/])?gradlew?)\s+test
+      |playwright\s+test|node\s+--test
+    )(?![\w=/\\.-])""", re.X)
+# What test tools print, for when the exit code is lost: pytest | tail
+FAILED = re.compile(r"\b[1-9]\d* failed\b|^FAILED \(|^test result: FAILED|^--- FAIL|^FAIL\s|^# fail [1-9]", re.M)
+
 
 def pretty_model(model):
     """claude-opus-5-6 -> Opus 5.6"""
@@ -42,6 +54,8 @@ class Session:
         self.title = ""
         self.model = ""
         self.files = set()    # read since the last prompt
+        self.tests = set()    # test runs waiting for a result
+        self.failed = False   # how the last test run since the prompt ended
 
     def busy(self, now):
         return self.action not in ("wait", "ask") and now - self.last < STALE_AFTER
@@ -53,7 +67,7 @@ class Watcher:
         self.clock = clock
         self.offsets = {}
         self.sessions = {}
-        self.events = []      # ("done" | "ask", chat title), taken by take_events()
+        self.events = []      # ("done" | "failed" | "ask", chat title), taken by take_events()
         self._new_day()
 
     def _new_day(self):
@@ -111,19 +125,36 @@ class Watcher:
         else:
             self._assistant(session, msg, ts)
 
-    @staticmethod
-    def _user(session, content):
+    def _user(self, session, content):
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content or []
         blocks = [b for b in blocks if isinstance(b, dict)]
         text = next((b.get("text") or "" for b in blocks if b.get("type") == "text"), "")
         if text.startswith("[Request interrupted"):
             session.action = "wait"
         elif any(b.get("type") == "tool_result" for b in blocks):
+            for b in blocks:
+                if b.get("tool_use_id") in session.tests:
+                    session.tests.discard(b["tool_use_id"])
+                    self._tested(session, b)
             if session.action == "ask":
                 session.action = "think"    # the question was answered
         elif blocks:
             session.action = "think"
             session.files.clear()
+            session.tests.clear()
+            session.failed = False
+
+    @staticmethod
+    def _tested(session, result):
+        out = result.get("content") or ""
+        if isinstance(out, list):
+            out = "\n".join(str(b.get("text") or "") for b in out if isinstance(b, dict))
+        if FAILED.search(out):
+            session.failed = True
+        elif not result.get("is_error"):
+            session.failed = False
+        elif out.startswith("Exit code"):   # otherwise it never ran: the user said no, for example
+            session.failed = True
 
     def _assistant(self, session, msg, ts):
         if str(msg.get("model", "")).startswith("claude-"):
@@ -141,13 +172,16 @@ class Watcher:
                 self.edits.add(block.get("id"))
             if name == "Read" and isinstance(block.get("input"), dict):
                 session.files.add(block["input"].get("file_path"))
+            if ACTIONS.get(name) == "run" and isinstance(block.get("input"), dict):
+                if TESTS.search(str(block["input"].get("command"))) and not block["input"].get("run_in_background"):
+                    session.tests.add(block.get("id"))
             before = session.action
             session.action = ACTIONS.get(name, "think" if before == "wait" else before)
             if session.action == "ask" and before != "ask":
                 self._announce("ask", session, ts)
         if msg.get("stop_reason") == "end_turn" and session.action != "wait":
             session.action = "wait"
-            self._announce("done", session, ts)
+            self._announce("failed" if session.failed else "done", session, ts)
 
     def _announce(self, kind, session, ts):
         if not session.subagent and self.clock() - ts < FRESH:

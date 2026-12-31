@@ -39,6 +39,14 @@ class PetTest(unittest.TestCase):
         self.assertEqual(hat("read", digging=False), "crown")
         self.assertEqual(hat("code"), "crown")
         self.assertIsNone(hat("read", chosen="none"))
+        self.assertEqual([hat("failed"), hat("failed", "glasses"), hat("wait", "glasses")], ["crown", None, "glasses"])
+
+    def test_failed_scene_turns_around(self):
+        def eyes(frame):
+            return [c for c in sprites.draw("failed", frame) if c[4] == sprites.EYE]
+        self.assertEqual(eyes(0), [])
+        self.assertEqual(eyes(46), eyes(59))
+        self.assertEqual(sum(x + w / 2 for x, _, w, _, _ in eyes(59)) / len(eyes(59)), sprites.MID)
 
     def test_ledges(self):
         back, front = (1, (100, 300, 900, 800)), (2, (400, 200, 700, 600))

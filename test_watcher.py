@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from watcher import Watcher, pretty_model
+from watcher import TESTS, Watcher, pretty_model
 
 NOW = datetime(2026, 6, 15, 12, 0).timestamp()
 
@@ -95,6 +95,36 @@ class WatcherTest(unittest.TestCase):
         self.end()
         self.add("user", "next")
         self.assertFalse(read("a"))
+
+    def test_failed_tests(self):
+        def turn(*runs):
+            self.add("user", "fix it")
+            for command, error, out in runs:
+                name = f"run{self.n}"
+                self.add("assistant", [{"type": "tool_use", "name": "Bash", "id": name, "input": {"command": command}}])
+                self.add("user", [{"type": "tool_result", "tool_use_id": name, "is_error": error, "content": out}])
+            self.end()
+            self.w.poll()
+            return self.w.take_events()[0][0]
+        bad, good = ("cd app && pytest -q", True, "Exit code 1\n1 failed, 3 passed"), ("pytest", False, "4 passed")
+        self.assertEqual(turn(bad), "failed")
+        self.assertEqual(turn(), "done")                    # already told about it
+        self.assertEqual(turn(bad, good), "done")
+        self.assertEqual(turn(good, bad, ("ls", False, "")), "failed")
+        self.assertEqual(turn(("pytest | tail -3", False, "== 2 failed, 1 passed ==")), "failed")
+        self.assertEqual(turn(("cargo test", False, "test result: ok. 5 passed; 0 failed")), "done")
+        self.assertEqual(turn(("pytest", True, "The user doesn't want to proceed")), "done")
+        self.assertEqual(turn(("ls nope", True, "Exit code 2")), "done")
+        self.assertEqual(turn(("pytest", True, [{"type": "text", "text": "Exit code 1\nboom"}])), "failed")
+
+    def test_what_counts_as_tests(self):
+        for command in ("npm test", "npm run test -- --ci", "python -m unittest", "python3 -X utf8 -m pytest tests", "CI=1 npx jest",
+                        "py test_pet.py", "go test ./...", "./gradlew test", "ls; uv run pytest", ".venv/bin/pytest -x",
+                        r"C:\Python312\python.exe -m unittest"):
+            self.assertTrue(TESTS.search(command), command)
+        for command in ("grep pytest README.md", "pip install pytest", "cat test_pet.py", "npm run testbed", "git commit -m 'npm test'",
+                        "python make_tests.txt", "echo go test"):
+            self.assertFalse(TESTS.search(command), command)
 
     def test_question(self):
         self.tool("AskUserQuestion")
