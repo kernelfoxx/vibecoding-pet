@@ -58,6 +58,14 @@ def script():
     time.sleep(1)
     check(f"bubble on hover: {pet.bubble.shown}", pet.bubble.shown)
     shot("window")
+    if box:                                     # is the background really see-through?
+        old = pet.y
+        pet.x, pet.y, pet.dragging = 420.0, box[1] + 60.0, True
+        time.sleep(1)
+        shot("white")
+        pet.y, pet.dragging = old, False
+        pet.drop()
+        time.sleep(1)
 
     x, y = body()
     mouse(DOWN, x, y)

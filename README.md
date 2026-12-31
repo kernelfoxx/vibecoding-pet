@@ -55,22 +55,33 @@ Eight hats and seven colors. Two hats are there from the start, the rest open wi
 
 ## Installation
 
-### The easy way
+### Windows
 
 1. Download **[VibecodingPet.exe](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet.exe)**.
 2. Put it into a folder where it can stay and open it. No Python needed.
 
 Windows may say “Windows protected your PC”, because the file is not signed with a paid certificate. If you trust the project, click **More info → Run anyway**. The file is built from this code by [GitHub Actions](https://github.com/kernelfoxx/vibecoding-pet/actions), and its SHA-256 is on the [release page](https://github.com/kernelfoxx/vibecoding-pet/releases/latest).
 
+### Mac (beta)
+
+1. Download it for **[Apple silicon](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet-mac-apple-silicon.zip)** (M1 and newer) or **[Intel](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet-mac-intel.zip)**. Which one you have: Apple menu → About This Mac.
+2. Unzip it, move **VibecodingPet** to Applications and open it. No Python needed.
+
+macOS will block it the first time, because the app is not signed with a paid certificate. If you trust the project, open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+The Mac version is new. If something is off, please [open an issue](https://github.com/kernelfoxx/vibecoding-pet/issues).
+
 ### From source
 
-You need Windows, [Python 3.9+](https://www.python.org/downloads/) (tick **Add python.exe to PATH** in the installer), [Git](https://git-scm.com/downloads) and Claude Code.
+You need Windows or macOS, [Python 3.9+](https://www.python.org/downloads/) (on Windows tick **Add python.exe to PATH** in the installer), [Git](https://git-scm.com/downloads) and Claude Code.
 
 ```powershell
 git clone https://github.com/kernelfoxx/vibecoding-pet.git
 cd vibecoding-pet
 pythonw pet.py
 ```
+
+On a Mac the last line is `python3 pet.py`.
 
 The mascot appears in the bottom right corner. To see every animation right away, quit it and run `python pet.py --demo`.
 
@@ -80,26 +91,26 @@ The mascot appears in the bottom right corner. To see every animation right away
 - **Click:** pet it. If it is calling you, the click means “got it”.
 - **Double click:** dance.
 - **Drag and release:** carry it, throw it, or put it on top of a window.
-- **Right click:** hats, colors, games, size, language, sound and start with Windows. Walks, climbing and chatting can be turned off there.
+- **Right click:** hats, colors, games, size, language, sound and start with the computer. Walks, climbing and chatting can be turned off there.
 
 ## Language
 
-English, Russian and Ukrainian. It follows Windows at first, the right-click menu changes it.
+English, Russian and Ukrainian. It follows the system at first, the right-click menu changes it.
 
 ## If something is wrong
 
 **No mascot**<br>
-It hides while something is fullscreen. Otherwise run `python pet.py` and read the error, or look into `pet.log`. If you use the `.exe`, the log and settings are in `%LOCALAPPDATA%\VibecodingPet`.
+It hides while something is fullscreen. Otherwise run `python pet.py` and read the error, or look into `pet.log`. If you use the `.exe`, the log and settings are in `%LOCALAPPDATA%\VibecodingPet`. For the Mac app that is `~/Library/Application Support/VibecodingPet`.
 
 **It sleeps while a chat is working**<br>
 It only sees chats on this computer. Cloud sessions and claude.ai chats keep their logs elsewhere.
 
-**Starts with Windows no more**<br>
-If you moved the folder, turn the menu item off and on again.
+**No longer starts with the computer**<br>
+If you moved the folder or the app, turn the menu item off and on again.
 
 ## How it works
 
-Claude Code keeps session logs in `~/.claude/projects`. Once a second the mascot reads the new lines. `watcher.py` works out what is happening, `sprites.py` draws, `desktop.py` talks to Windows, `progress.py` counts levels, `pet.py` ties it all together. Tests: `python -m unittest`.
+Claude Code keeps session logs in `~/.claude/projects`. Once a second the mascot reads the new lines. `watcher.py` works out what is happening, `sprites.py` draws, `desktop_win.py` and `desktop_mac.py` talk to the system, `progress.py` counts levels, `pet.py` ties it all together. Tests: `python -m unittest`.
 
 ---
 

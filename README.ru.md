@@ -55,22 +55,33 @@
 
 ## Установка
 
-### Просто
+### Windows
 
 1. Скачай **[VibecodingPet.exe](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet.exe)**.
 2. Положи в папку, где он будет лежать постоянно, и открой. Python не нужен.
 
 Windows может написать «Система Windows защитила ваш компьютер», потому что у файла нет платной подписи. Если доверяешь проекту, нажми **Подробнее → Выполнить в любом случае**. Файл собирает из этого кода [GitHub Actions](https://github.com/kernelfoxx/vibecoding-pet/actions), а его SHA-256 есть на [странице релиза](https://github.com/kernelfoxx/vibecoding-pet/releases/latest).
 
+### Mac (бета)
+
+1. Скачай версию для **[Apple silicon](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet-mac-apple-silicon.zip)** (M1 и новее) или **[Intel](https://github.com/kernelfoxx/vibecoding-pet/releases/latest/download/VibecodingPet-mac-intel.zip)**. Какой у тебя Mac, написано в меню Apple → «Об этом Mac».
+2. Распакуй, перенеси **VibecodingPet** в «Программы» и открой. Python не нужен.
+
+В первый раз macOS его заблокирует, потому что у приложения нет платной подписи. Если доверяешь проекту, открой **Системные настройки → Конфиденциальность и безопасность** и нажми **Всё равно открыть**.
+
+Версия для Mac новая. Если что-то не так, [напиши в issues](https://github.com/kernelfoxx/vibecoding-pet/issues).
+
 ### Из исходников
 
-Нужны Windows, [Python 3.9+](https://www.python.org/downloads/) (в установщике поставь галочку **Add python.exe to PATH**), [Git](https://git-scm.com/downloads) и Claude Code.
+Нужны Windows или macOS, [Python 3.9+](https://www.python.org/downloads/) (на Windows поставь в установщике галочку **Add python.exe to PATH**), [Git](https://git-scm.com/downloads) и Claude Code.
 
 ```powershell
 git clone https://github.com/kernelfoxx/vibecoding-pet.git
 cd vibecoding-pet
 pythonw pet.py
 ```
+
+На Mac последняя строка такая: `python3 pet.py`.
 
 Маскот появится в правом нижнем углу. Чтобы сразу увидеть все анимации, закрой его и запусти `python pet.py --demo`.
 
@@ -80,26 +91,26 @@ pythonw pet.py
 - **Клик:** погладить. Если он тебя зовёт, клик значит «увидел».
 - **Двойной клик:** танец.
 - **Схватить и отпустить:** перенести, швырнуть или поставить на окно.
-- **Правый клик:** шапки, цвета, игры, размер, язык, звук и запуск с Windows. Там же отключаются прогулки, лазанье по окнам и болтовня.
+- **Правый клик:** шапки, цвета, игры, размер, язык, звук и запуск вместе с компьютером. Там же отключаются прогулки, лазанье по окнам и болтовня.
 
 ## Язык
 
-Английский, русский и украинский. Сначала берётся из Windows, меняется в меню по правому клику.
+Английский, русский и украинский. Сначала берётся из системы, меняется в меню по правому клику.
 
 ## Если что-то не так
 
 **Маскота нет**<br>
-Он прячется, пока что-то открыто на весь экран. Если дело не в этом, запусти `python pet.py` и посмотри ошибку или загляни в `pet.log`. Если у тебя `.exe`, лог и настройки лежат в `%LOCALAPPDATA%\VibecodingPet`.
+Он прячется, пока что-то открыто на весь экран. Если дело не в этом, запусти `python pet.py` и посмотри ошибку или загляни в `pet.log`. Если у тебя `.exe`, лог и настройки лежат в `%LOCALAPPDATA%\VibecodingPet`. У приложения для Mac это `~/Library/Application Support/VibecodingPet`.
 
 **Спит, хотя чат работает**<br>
 Он видит только чаты на этом компьютере. Логи облачных сессий и чатов на claude.ai лежат не у тебя.
 
-**Перестал запускаться с Windows**<br>
-Если ты перенёс папку, выключи и снова включи этот пункт в меню.
+**Перестал запускаться вместе с компьютером**<br>
+Если ты перенёс папку или приложение, выключи и снова включи этот пункт в меню.
 
 ## Как это работает
 
-Claude Code хранит логи сессий в `~/.claude/projects`. Раз в секунду маскот дочитывает новые строки. `watcher.py` понимает, что происходит, `sprites.py` рисует, `desktop.py` общается с Windows, `progress.py` считает уровни, `pet.py` связывает всё вместе. Тесты: `python -m unittest`.
+Claude Code хранит логи сессий в `~/.claude/projects`. Раз в секунду маскот дочитывает новые строки. `watcher.py` понимает, что происходит, `sprites.py` рисует, `desktop_win.py` и `desktop_mac.py` общаются с системой, `progress.py` считает уровни, `pet.py` связывает всё вместе. Тесты: `python -m unittest`.
 
 ---
 
