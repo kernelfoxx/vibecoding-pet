@@ -1,6 +1,10 @@
+import plistlib
+import sys
+import tempfile
 import unittest
 from unittest import mock
 from datetime import date
+from pathlib import Path
 
 import desktop
 import progress
@@ -45,11 +49,33 @@ class PetTest(unittest.TestCase):
         self.assertEqual(ledges(wins, 500, 250), [])                # no headroom
         self.assertEqual(ledges(wins, 1000, 0), [])
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_launch_command(self):
         exe, args, _ = desktop.launch_command()
         self.assertTrue(exe.endswith("pythonw.exe") and args.endswith('pet.py"'))
-        with mock.patch.object(desktop, "FROZEN", True), mock.patch("sys.executable", r"C:\My Apps\VibecodingPet.exe"):
+        with mock.patch("desktop_win.FROZEN", True), mock.patch("sys.executable", r"C:\My Apps\VibecodingPet.exe"):
             self.assertEqual(desktop.launch_command(), (r"C:\My Apps\VibecodingPet.exe", "", r"C:\My Apps"))
+
+    def test_desktop(self):
+        area, monitor = desktop.monitor_at(0, 0)
+        self.assertTrue(monitor[0] <= area[0] < area[2] <= monitor[2] and monitor[1] <= area[1] < area[3] <= monitor[3])
+        self.assertEqual(desktop.monitor_at(-99999, 5)[1][0], min(desktop.monitor_at(x, 5)[1][0] for x in (-99999, 0, 99999)))
+        for _, (left, top, right, bottom) in desktop.windows():
+            self.assertTrue(right - left >= 200 and bottom - top >= 100)
+        self.assertIsInstance(desktop.fullscreen_on(monitor), bool)
+        self.assertIn(desktop.ui_language(), TEXTS)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS only")
+    def test_launch_agent(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("desktop_mac.AGENT", Path(tmp) / "LaunchAgents/pet.plist"):
+            self.assertFalse(desktop.autostart_on())
+            desktop.set_autostart(True)
+            self.assertTrue(desktop.autostart_on())
+            args = plistlib.loads((Path(tmp) / "LaunchAgents/pet.plist").read_bytes())["ProgramArguments"]
+            self.assertTrue(all(Path(a).exists() for a in args) and args[1].endswith("pet.py"))
+            desktop.set_autostart(False)
+            desktop.set_autostart(False)
+            self.assertFalse(desktop.autostart_on())
 
     def test_levels(self):
         self.assertEqual([progress.level(x) for x in (0, 4999, 5000, 19999, 20000, 180000)], [1, 1, 2, 2, 3, 7])

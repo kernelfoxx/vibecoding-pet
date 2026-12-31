@@ -18,7 +18,7 @@ TEXTS = {
         "done": "Done!", "asks": "Claude has a question",
         "size": "Size", "small": "Small", "medium": "Medium", "large": "Large",
         "language": "Language", "walk": "Go for walks", "sound": "Sound when done",
-        "autostart": "Start with Windows", "quit": "Quit",
+        "autostart": "Start with the computer", "quit": "Quit",
     },
     "ru": {
         "talk": "Болтать", "climb": "Лазить по окнам", "hat": "Шапка", "color": "Цвет", "play": "Поиграть",
@@ -39,7 +39,7 @@ TEXTS = {
         "done": "Готово!", "asks": "У Claude вопрос",
         "size": "Размер", "small": "Маленький", "medium": "Средний", "large": "Большой",
         "language": "Язык", "walk": "Гулять", "sound": "Звук, когда готово",
-        "autostart": "Запускать с Windows", "quit": "Выйти",
+        "autostart": "Запускать вместе с компьютером", "quit": "Выйти",
     },
     "ua": {
         "talk": "Балакати", "climb": "Лазити по вікнах", "hat": "Шапка", "color": "Колір", "play": "Погратися",
@@ -60,7 +60,7 @@ TEXTS = {
         "done": "Готово!", "asks": "У Claude запитання",
         "size": "Розмір", "small": "Малий", "medium": "Середній", "large": "Великий",
         "language": "Мова", "walk": "Гуляти", "sound": "Звук, коли готово",
-        "autostart": "Запускати з Windows", "quit": "Вийти",
+        "autostart": "Запускати разом із комп’ютером", "quit": "Вийти",
     },
 }
 NAMES = {"en": "English", "ru": "Русский", "ua": "Українська"}

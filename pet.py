@@ -12,7 +12,6 @@ import sys
 import threading
 import time
 import tkinter as tk
-import winsound
 from datetime import date, datetime
 
 import desktop
@@ -22,7 +21,6 @@ from texts import NAMES, TEXTS
 from watcher import Watcher
 
 CONFIG = desktop.DATA / "config.json"
-KEY = "#010203"                 # this color is transparent, clicks go through it
 SIZES = {"small": 2, "medium": 4, "large": 6}
 FRAME = 0.075                   # seconds per animation frame
 CALL_FOR = 60                   # how long to keep jumping when Claude is done
@@ -66,11 +64,10 @@ class Bubble:
     """Speech bubble above the mascot."""
 
     def __init__(self, root):
-        self.win = tk.Toplevel(root, bg=KEY)
+        self.win = tk.Toplevel(root, bg=desktop.CLEAR)
         self.win.withdraw()
-        self.win.overrideredirect(True)
-        self.win.attributes("-topmost", True, "-transparentcolor", KEY)
-        self.canvas = tk.Canvas(self.win, bg=KEY, highlightthickness=0)
+        desktop.overlay(self.win)
+        self.canvas = tk.Canvas(self.win, bg=desktop.CLEAR, highlightthickness=0)
         self.canvas.pack()
         self.shown = self.at = None
 
@@ -93,7 +90,7 @@ class Bubble:
         width = 0
         for i, line in enumerate(lines):
             item = c.create_text(pad + p, y, text=line, anchor="nw", fill="#1d1a26" if i == 0 else "#6d6472",
-                                 font=("Segoe UI", 11 if i == 0 else 9, "bold" if i == 0 else "normal"), width=300)
+                                 font=(desktop.FONT, desktop.SMALL if i else desktop.BIG, "bold" if i == 0 else "normal"), width=300)
             box = c.bbox(item)
             width, y = max(width, box[2]), box[3] + 2
         w, h = width + pad + p, y + pad - 2
@@ -117,12 +114,12 @@ class Pet:
         self.config = load_config()
         self.root = tk.Tk()
         self.root.title("Vibecoding Pet")
-        self.root.overrideredirect(True)
-        self.root.attributes("-topmost", True, "-transparentcolor", KEY)
-        self.root.config(bg=KEY)
-        self.canvas = tk.Canvas(self.root, bg=KEY, highlightthickness=0, cursor="hand2")
+        desktop.overlay(self.root)
+        self.root.config(bg=desktop.CLEAR)
+        self.canvas = tk.Canvas(self.root, bg=desktop.CLEAR, highlightthickness=0, cursor="hand2")
         self.canvas.pack()
         self.bubble = Bubble(self.root)
+        desktop.setup_app(self.root)
 
         self.state = {"action": "wait", "model": "Claude", "tokens": 0, "edits": 0, "busy": 0}
         self.events = []
@@ -167,7 +164,8 @@ class Pet:
         c.bind("<B1-Motion>", self.drag)
         c.bind("<ButtonRelease-1>", self.release)
         c.bind("<Double-Button-1>", lambda e: self.play("dance"))
-        c.bind("<Button-3>", self.menu)
+        for click in desktop.MENU_CLICKS:
+            c.bind(click, self.menu)
 
         if not demo:
             threading.Thread(target=self.watch, daemon=True).start()
@@ -310,7 +308,7 @@ class Pet:
         for key in ("walk", "climb", "talk", "sound"):
             self.vars[key] = tk.BooleanVar(value=self.config[key])
             m.add_checkbutton(label=t[key], variable=self.vars[key], command=lambda k=key: self.set(k, self.vars[k].get()))
-        self.vars["auto"] = tk.BooleanVar(value=desktop.startup_link().exists())
+        self.vars["auto"] = tk.BooleanVar(value=desktop.autostart_on())
         m.add_checkbutton(label=t["autostart"], variable=self.vars["auto"],
                           command=lambda: desktop.set_autostart(self.vars["auto"].get()))
         m.add_separator()
@@ -359,7 +357,7 @@ class Pet:
             self.call = (kind, title, now + CALL_FOR)
             self.act = None
             if self.config["sound"]:
-                winsound.MessageBeep(winsound.MB_OK)
+                desktop.beep()
         if self.call and (now > self.call[2] or (self.call[0] == "ask" and state["action"] != "ask")):
             self.call = None
         if self.act and now > self.act[1]:
@@ -381,6 +379,9 @@ class Pet:
         if hide:
             return
 
+        if desktop.POLL_HOVER:
+            x, y = self.root.winfo_pointerxy()
+            self.hover = abs(x - self.x - self.w / 2) < self.w * 0.25 and self.h * 0.4 < y - self.y < self.h
         self.look_around(area, now)
         if not self.dragging:
             self.move(area, now, dt)

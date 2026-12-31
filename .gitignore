@@ -4,3 +4,4 @@ pet.log
 build/
 dist/
 *.spec
+.lock
