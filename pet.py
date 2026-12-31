@@ -17,6 +17,7 @@ from datetime import date, datetime
 import desktop
 import progress
 import sprites
+from bubble import Bubble
 from texts import NAMES, TEXTS
 from watcher import Watcher
 
@@ -58,54 +59,6 @@ def short(n):
     if n >= 1_000_000:
         return f"{n / 1_000_000:.1f}M"
     return f"{n / 1000:.1f}K" if n >= 1000 else str(n)
-
-
-class Bubble:
-    """Speech bubble above the mascot."""
-
-    def __init__(self, root):
-        self.win = tk.Toplevel(root, bg=desktop.CLEAR)
-        self.win.withdraw()
-        desktop.overlay(self.win)
-        self.canvas = tk.Canvas(self.win, bg=desktop.CLEAR, highlightthickness=0)
-        self.canvas.pack()
-        self.shown = self.at = None
-
-    def show(self, lines, cx, bottom, area):
-        if lines != self.shown:
-            self._draw(lines)
-        x = max(area[0] + 4, min(cx - self.w // 2, area[2] - self.w - 4))
-        at = f"{self.w}x{self.h}+{int(x)}+{int(max(area[1], bottom - self.h))}"
-        if at != self.at:
-            self.win.geometry(at)
-            self.at = at
-        if self.shown is None:
-            self.win.deiconify()
-        self.shown = lines
-
-    def _draw(self, lines):
-        c, p, pad = self.canvas, 4, 12
-        c.delete("all")
-        y = pad + p
-        width = 0
-        for i, line in enumerate(lines):
-            item = c.create_text(pad + p, y, text=line, anchor="nw", fill="#1d1a26" if i == 0 else "#6d6472",
-                                 font=(desktop.FONT, desktop.SMALL if i else desktop.BIG, "bold" if i == 0 else "normal"), width=300)
-            box = c.bbox(item)
-            width, y = max(width, box[2]), box[3] + 2
-        w, h = width + pad + p, y + pad - 2
-        cream, ink = "#f4ead8", "#b3a68e"
-        for x0, y0, x1, y1, color in ((p, 0, w - p, h, cream), (0, p, w, h - p, cream), (p, h - 2, w - p, h, ink),
-                                      (w // 2 - 2 * p, h - 2, w // 2 + 2 * p, h + p, cream), (w // 2 - p, h + p, w // 2 + p, h + 2 * p, cream)):
-            c.create_rectangle(x0, y0, x1, y1, fill=color, width=0, tags="back")
-        c.tag_lower("back")
-        self.w, self.h = w, h + 2 * p
-        c.config(width=self.w, height=self.h)
-
-    def hide(self):
-        if self.shown is not None:
-            self.win.withdraw()
-            self.shown = None
 
 
 class Pet:
@@ -565,6 +518,16 @@ class Pet:
         for x, y, w, h, color in cells:
             c.create_rectangle(int(x * s), int(y * s), int((x + w) * s), int((y + h) * s), fill=color, width=0)
 
+    def card(self, state):
+        t, level = self.text, self.level or 1
+        have, start, end = progress.total(self.config["days"]), progress.needed(level), progress.needed(level + 1)
+        stats = [(short(state["tokens"]), t["tokens"]), (str(state["edits"]), t["edits"])]
+        if state["busy"] > 1:
+            stats.append((str(state["busy"]), t["chats"]))
+        return {"action": state["action"], "title": t[state["action"]], "model": state["model"], "stats": stats,
+                "level": t["level"].format(level), "left": t["left"].format(short(end - have)),
+                "progress": (have - start) / (end - start)}
+
     def talk(self, state, area, now):
         t = self.text
         lines = None
@@ -581,10 +544,7 @@ class Pet:
             kind, title, _ = self.call
             lines = [t["done" if kind == "done" else "asks"]] + ([title] if title else [])
         elif self.hover and not self.demo:
-            lines = [f"{t[state['action']]} · {state['model']}", t["stats"].format(short(state["tokens"]), state["edits"])]
-            if state["busy"] > 1:
-                lines.append(t["chats"].format(state["busy"]))
-            lines.append(t["level"].format(self.level or 1))
+            lines = self.card(state)
         elif self.say:
             lines = self.say[0]
         if lines:

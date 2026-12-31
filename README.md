@@ -110,7 +110,7 @@ If you moved the folder or the app, turn the menu item off and on again.
 
 ## How it works
 
-Claude Code keeps session logs in `~/.claude/projects`. Once a second the mascot reads the new lines. `watcher.py` works out what is happening, `sprites.py` draws, `desktop_win.py` and `desktop_mac.py` talk to the system, `progress.py` counts levels, `pet.py` ties it all together. Tests: `python -m unittest`.
+Claude Code keeps session logs in `~/.claude/projects`. Once a second the mascot reads the new lines. `watcher.py` works out what is happening, `sprites.py` and `bubble.py` draw, `desktop_win.py` and `desktop_mac.py` talk to the system, `progress.py` counts levels, `pet.py` ties it all together. Tests: `python -m unittest`.
 
 ---
 

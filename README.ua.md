@@ -110,7 +110,7 @@ pythonw pet.py
 
 ## Як це працює
 
-Claude Code зберігає логи сесій у `~/.claude/projects`. Раз на секунду маскот дочитує нові рядки. `watcher.py` розуміє, що відбувається, `sprites.py` малює, `desktop_win.py` і `desktop_mac.py` спілкуються із системою, `progress.py` рахує рівні, `pet.py` зв’язує все разом. Тести: `python -m unittest`.
+Claude Code зберігає логи сесій у `~/.claude/projects`. Раз на секунду маскот дочитує нові рядки. `watcher.py` розуміє, що відбувається, `sprites.py` і `bubble.py` малюють, `desktop_win.py` і `desktop_mac.py` спілкуються із системою, `progress.py` рахує рівні, `pet.py` зв’язує все разом. Тести: `python -m unittest`.
 
 ---
 
