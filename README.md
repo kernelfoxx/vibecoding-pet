@@ -6,6 +6,8 @@ A pixel mascot that lives on your desktop, works along with Claude Code and call
 
 <b>English</b> · <a href="README.ru.md">Русский</a> · <a href="README.ua.md">Українська</a>
 
+<a href="https://kernelfoxx.github.io/vibecoding-pet/?lang=en"><b>Website</b></a>
+
 <img src="docs/preview-en.gif" width="640" alt="Vibecoding Pet">
 
 </div>
