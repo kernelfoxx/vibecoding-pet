@@ -6,7 +6,7 @@
 
 <a href="README.md">English</a> · <b>Русский</b> · <a href="README.ua.md">Українська</a>
 
-<a href="https://kernelfoxx.github.io/vibecoding-pet/?lang=ru"><b>Сайт</b></a>
+<a href="https://vibecodingpet.github.io/?lang=ru"><b>Сайт</b></a>
 
 <img src="docs/preview-ru.gif" width="640" alt="Vibecoding Pet">
 
